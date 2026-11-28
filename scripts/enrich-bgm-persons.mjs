@@ -9,6 +9,9 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA_FILE = path.join(ROOT, 'data', 'light-novels-extra.js');
 const CORE_FILE = path.join(ROOT, 'data', 'light-novels.js');
 const CACHE_DIR = path.join(ROOT, 'data', 'build', 'bgm-persons');
+// 已查过的 ID 单独记账：缺插图/作者但上游没有人物数据的条目会一直满足筛选条件，
+// 不记账的话每次运行都会从热度最高的同一条重新排起，永远走不到后面的条目。
+const PROGRESS_FILE = path.join(CACHE_DIR, '_checked.json');
 const BASE = 'https://bgmapi.anibt.net/v0/subjects';
 const UA = 'yuc-light-novel-list/1.0';
 
@@ -77,14 +80,20 @@ if (!match) throw new Error('未找到 window.LN_EXTRA');
 const extra = JSON.parse(match[1]);
 const core = parseArray(await readFile(CORE_FILE, 'utf8'), 'LN_DATA');
 
-const targets = core
-  .filter((x) => {
-    if (x.rn) return false; // 扩展书目另有专门的补全脚本
-    const fields = extra[String(x.i)] || {};
-    return !String(fields.il || '').trim() || !String(fields.au || '').trim();
-  })
-  .sort((a, b) => (b.h || 0) - (a.h || 0))
-  .slice(0, LIMIT);
+let checked = new Set();
+try {
+  const prev = JSON.parse(await readFile(PROGRESS_FILE, 'utf8'));
+  if (Array.isArray(prev.checked)) checked = new Set(prev.checked.map(String));
+} catch { /* 首次运行 */ }
+const persistChecked = () => writeFile(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
+
+const pending = core.filter((x) => {
+  if (x.rn) return false; // 扩展书目另有专门的补全脚本
+  if (checked.has(String(x.i))) return false;
+  const fields = extra[String(x.i)] || {};
+  return !String(fields.il || '').trim() || !String(fields.au || '').trim();
+});
+const targets = pending.sort((a, b) => (b.h || 0) - (a.h || 0)).slice(0, LIMIT);
 
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
 async function flush() {
@@ -100,36 +109,42 @@ let empty = 0;
 
 for (let i = 0; i < targets.length; i += 1) {
   const x = targets[i];
-  let persons = [];
+  let persons = null;
   try {
     persons = await fetchPersons(x.i);
   } catch (err) {
+    // 失败不记账，下次运行会重新尝试
     console.log(`进度 ${i + 1}/${targets.length}：${x.cn || x.n} 查询失败 ${err.message}`);
     continue;
   }
+  checked.add(String(x.i));
   if (!persons.length) {
     empty += 1;
     console.log(`进度 ${i + 1}/${targets.length}：${x.cn || x.n} 无人物数据`);
-    continue;
+  } else {
+    const fields = extra[String(x.i)] || (extra[String(x.i)] = {});
+    const il = namesFor(persons, '插图');
+    const au = namesFor(persons, '作者');
+    if (il && !String(fields.il || '').trim()) { fields.il = il; ilFilled += 1; }
+    if (au && !String(fields.au || '').trim()) { fields.au = au; auFilled += 1; }
+    if (!String(fields.pub || '').trim()) {
+      const pub = persons.filter((p) => String(p.relation || '').trim() === '出版社')
+        .map((p) => String(p.name || '').trim()).filter(Boolean)[0] || '';
+      if (pub) { fields.pub = pub; pubFilled += 1; }
+    }
+    if (!String(fields.line || '').trim()) {
+      const line = persons.filter((p) => String(p.relation || '').trim() === '书系')
+        .map((p) => String(p.name || '').trim()).filter(Boolean)[0] || '';
+      if (line) { fields.line = line; lineFilled += 1; }
+    }
+    console.log(`进度 ${i + 1}/${targets.length}：${x.cn || x.n} ${il ? '插图+' + il : ''} ${au ? '作者+' + au : ''}`.trim());
   }
-  const fields = extra[String(x.i)] || (extra[String(x.i)] = {});
-  const il = namesFor(persons, '插图');
-  const au = namesFor(persons, '作者');
-  if (il && !String(fields.il || '').trim()) { fields.il = il; ilFilled += 1; }
-  if (au && !String(fields.au || '').trim()) { fields.au = au; auFilled += 1; }
-  if (!String(fields.pub || '').trim()) {
-    const pub = persons.filter((p) => String(p.relation || '').trim() === '出版社')
-      .map((p) => String(p.name || '').trim()).filter(Boolean)[0] || '';
-    if (pub) { fields.pub = pub; pubFilled += 1; }
+  if ((i + 1) % 25 === 0) {
+    await flush();
+    await persistChecked();
   }
-  if (!String(fields.line || '').trim()) {
-    const line = persons.filter((p) => String(p.relation || '').trim() === '书系')
-      .map((p) => String(p.name || '').trim()).filter(Boolean)[0] || '';
-    if (line) { fields.line = line; lineFilled += 1; }
-  }
-  console.log(`进度 ${i + 1}/${targets.length}：${x.cn || x.n} ${il ? '插图+' + il : ''} ${au ? '作者+' + au : ''}`.trim());
-  if ((i + 1) % 25 === 0) await flush();
 }
 
 await flush();
-console.log(`persons 完成：查询 ${targets.length} 条，空数据 ${empty}，补插图 ${ilFilled}、作者 ${auFilled}、出版社 ${pubFilled}、书系 ${lineFilled}`);
+await persistChecked();
+console.log(`persons 完成：本轮 ${targets.length} 条，空数据 ${empty}，补插图 ${ilFilled}、作者 ${auFilled}、出版社 ${pubFilled}、书系 ${lineFilled}；累计已查 ${checked.size}，剩余候选 ${Math.max(0, pending.length - targets.length)}`);
