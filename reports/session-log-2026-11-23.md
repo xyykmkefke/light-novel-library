@@ -574,3 +574,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 全流水线重建：索引 4999/4000/5343，与核心逐 ID 一致；lite 2140 / rest 3237 不变。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.5，SW `yuc-ln-shell-v74`。
+
+## 45. v1.25.6 中文名第四批（2026-11-29）
+
+- `fill-cn` 再查 400 条（账本 1520→1920），命中 15（3.75%），累计候选 118 条应用；缺中文名 2173→2158（覆盖 3219 / 59.9%）。
+- 全流水线重建：索引 5001/4000/5343，逐 ID 一致。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.6，SW `yuc-ln-shell-v75`。
