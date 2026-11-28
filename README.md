@@ -1,8 +1,10 @@
 # 轻小说库 · 阅读记录
 
-本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5377 条核心数据，另从系列关联补入 7995 卷懒加载卷包，合计 13372 条；其中 892 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3690 个单册 ISBN、1027 个系列首卷 ISBN、3917 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
+本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5377 条核心数据，另从系列关联补入 7995 卷懒加载卷包，合计 13372 条；其中 892 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3696 个单册 ISBN、1054 个系列首卷 ISBN、3917 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
-状态：**v1.25.8 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+状态：**v1.25.9 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+
+v1.25.9：NDL 第三批——再查 120 条命中 33：系列首卷 ISBN 1027→1054、单册 +6、任一 ISBN 覆盖 4717→4750（88.3%）、书系 +27、日文版首发 +33；累计已查 242 条。
 
 v1.25.8：NDL 第二批——再查 120 条，标题命中 61：补系列首卷 ISBN 969→1027、单册 +3、任一 ISBN 覆盖 4656→4717（87.7%）、书系 +30、日文版首发 +61；累计已查 122 条。
 
@@ -193,7 +195,7 @@ v1.0.1：清理残留代码；纯日文标题补罗马字首字母；评分排�
 - 卷包：7995 条（单行本 + 番外篇 + RanobeDB 补卷），按需加载；其中 7943 条带发售日（逐卷详情补全），展开后共 13372 条轻小说
 - 统计：系列内 10308 册，按上/中/下折合 10213 故事卷
 - 扩展书目：8487 个系列 / 31254 卷，默认隐藏，开关打开后按需加载
-- 字段：作者 5337 条、插图 4193 条、书系 4226 条、出版社 5317 条、发售日 5244 条（含年 / 月精度）、中文名 3219 条、ISBN 3685 条、系列首卷 ISBN 905 条、日文版发售日 4165 条（任一 ISBN 覆盖 4717 条，87.7%）
+- 字段：作者 5337 条、插图 4193 条、书系 4253 条、出版社 5317 条、发售日 5244 条（含年 / 月精度）、中文名 3219 条、ISBN 3685 条、系列首卷 ISBN 905 条、日文版发售日 4198 条（任一 ISBN 覆盖 4750 条，88.3%）
 - 文件：`data/light-novels-lite.js`（首屏默认可见，约 516 KB，gzip 约 169 KB）+ `data/light-novels-rest.js`（子卷 / 一般小说 / 重复版本，约 736 KB，gzip 约 184 KB，后台加载）+ `data/light-novels-ch.js`（系列子卷索引，约 99 KB，gzip 约 35 KB，打开系列详情时按需加载）+ `data/light-novels.js`（完整核心，供构建脚本使用）+ `data/light-novels-extra.js`（详情字段，约 671 KB）+ `data/light-novels-volumes.js`（卷包，约 1.48 MB，gzip 约 300 KB）+ `data/light-novels-rn.js`（扩展书目，约 2.9 MB，gzip 约 721 KB，按需加载）
 - 封面在数据里只存相对路径，运行时补全图片域名；图片本身按 100w / 200w / 400w 自适应，列表与看板优先取 100w
 - 清洗：优先用 Bangumi 关联接口的「单行本」关系标记子卷，关系缺失时退回标题规则
@@ -239,7 +241,7 @@ npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条�
 
 ## 本地存储
 
-同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v77`。
+同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v78`。
 
 ## 搜索支持的写法
 

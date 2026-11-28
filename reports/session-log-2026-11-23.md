@@ -603,3 +603,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 失败 2 条（超时 / rate limited）不记账，下轮重试。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.8，SW `yuc-ln-shell-v77`。
+
+## 49. v1.25.9 NDL 第三批（2026-11-29）
+
+- 再跑 120 条（累计 242），命中 33：fisbn 1027→1054、单册 3696、任一覆盖 4717→4750（88.3%）、书系 +27、首发 +33。
+- 命中率 27.5%，低于上批 51%：本批起以「缺文库的单册」为主，NDL seriesTitle 覆盖较差。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.9，SW `yuc-ln-shell-v78`。
