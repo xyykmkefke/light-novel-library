@@ -41,6 +41,16 @@ const restData = restDataMatch ? JSON.parse(restDataMatch[1]) : [];
 const chRaw = await readFile(path.join(ROOT, 'data', 'light-novels-ch.js'), 'utf8').catch(() => '');
 const chMatch = chRaw.match(/window\.LN_CH\s*=\s*(\{[\s\S]*\});?/);
 const chPack = chMatch ? JSON.parse(chMatch[1]) : null;
+// 三个搜索索引包由 split-shards 从完整核心生成；漏跑或跑早都会留下陈旧 ID
+const pyfRaw = await readFile(path.join(ROOT, 'data', 'light-novels-pyf.js'), 'utf8').catch(() => '');
+const pyfMatch = pyfRaw.match(/window\.LN_PYF\s*=\s*(\{[\s\S]*\});?/);
+const pyf = pyfMatch ? JSON.parse(pyfMatch[1]) : null;
+const rpyRaw = await readFile(path.join(ROOT, 'data', 'light-novels-rpy.js'), 'utf8').catch(() => '');
+const rpyMatch = rpyRaw.match(/window\.LN_RPY\s*=\s*(\{[\s\S]*\});?/);
+const rpy = rpyMatch ? JSON.parse(rpyMatch[1]) : null;
+const auPackRaw = await readFile(path.join(ROOT, 'data', 'light-novels-au.js'), 'utf8').catch(() => '');
+const auPackMatch = auPackRaw.match(/window\.LN_AU\s*=\s*(\{[\s\S]*\});?/);
+const auPack = auPackMatch ? JSON.parse(auPackMatch[1]) : null;
 const coreIds = new Set(data.map((x) => String(x.i)));
 
 const GENRE_IDS = new Set(GENRES.map((g) => g.id));
@@ -82,11 +92,12 @@ const label = {
   source: '来源标记异常',
   volume: '卷包异常',
   meta: '元信息异常',
+  index: '搜索索引与核心不同源',
 };
 const issues = {
   duplicate: [], date: [], score: [], volumes: [], title: [], id: [],
   genre: [], leak: [], flags: [], kind: [], children: [], extra: [], img: [], source: [], volume: [], meta: [],
-  version: [], split: [], rn: [], splitcore: [],
+  version: [], split: [], rn: [], splitcore: [], index: [],
 };
 const seen = new Map();
 const byIdAll = new Map(data.map((x) => [String(x.i), x]));
@@ -95,6 +106,29 @@ volumes.forEach((v) => {
 });
 const refIds = new Set();
 data.forEach((x) => (x.ch || []).forEach((cid) => refIds.add(String(cid))));
+
+// 索引包与核心必须同源：多出的 ID 说明忘了重跑 split-shards，缺少说明索引陈旧
+const pyFullIds = new Set(data.filter((x) => String(x.py || '').split('|')[1]).map((x) => String(x.i)));
+const rpyIds = new Set(data.filter((x) => x.rpy).map((x) => String(x.i)));
+const auIds = new Set(data.filter((x) => {
+  const fields = extra[String(x.i)] || {};
+  return String(fields.au || '').trim() || String(fields.il || '').trim();
+}).map((x) => String(x.i)));
+function compareIndex(label, pack, expected) {
+  if (!pack) {
+    issues.index.push(`${label}索引包缺失`);
+    return;
+  }
+  const keys = Object.keys(pack);
+  const missing = [...expected].filter((id) => !pack[id]);
+  const stale = keys.filter((id) => !expected.has(id));
+  if (missing.length) issues.index.push(`${label}索引缺 ${missing.length} 条（${missing.slice(0, 3).join('/')}）`);
+  if (stale.length) issues.index.push(`${label}索引多 ${stale.length} 条核心外 ID（${stale.slice(0, 3).join('/')}）`);
+  if (!keys.length && expected.size) issues.index.push(`${label}索引为空（是否漏跑 split-shards）`);
+}
+compareIndex('全拼', pyf, pyFullIds);
+compareIndex('罗马字', rpy, rpyIds);
+compareIndex('作者', auPack, auIds);
 
 data.forEach((x, idx) => {
   const id = Number(x.i);
@@ -365,6 +399,7 @@ console.log(`子卷索引：${indexed} 个系列 / ${indexedRefs} 条子卷引�
 console.log(`子卷索引包：${chPack ? Object.keys(chPack).length : 0} 个系列 / ${chPack ? Object.values(chPack).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0) : 0} 条引用`);
 console.log(`懒加载卷包：${volumes.length} 条；全部条目 ${data.length + volumes.length} 条`);
 console.log(`核心拆包：轻量 ${liteData.length} 条 / 剩余 ${restData.length} 条`);
+console.log(`搜索索引：全拼 ${pyf ? Object.keys(pyf).length : 0} / 罗马字 ${rpy ? Object.keys(rpy).length : 0} / 作者 ${auPack ? Object.keys(auPack).length : 0}`);
 console.log(`扩展书目：${rn.length} 个系列 / ${(Number(rnMeta.volumes) || 0)} 卷（RanobeDB，默认隐藏）`);
 console.log(`拆包：详情 ${Object.keys(extra).length} 条 / 封面路径 ${data.filter((x) => x.img && !/^https?:/.test(x.img)).length} 条`);
 
