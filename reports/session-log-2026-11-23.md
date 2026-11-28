@@ -561,3 +561,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - `enrich-bgm-persons` 新增 `_checked.json` 账本：已查 ID 跳过，失败不记账；每 25 条无论结果都落盘（原「无人物数据」分支会跳过 flush）。
 - 验证：连续两次 `--limit=30`，目标从「放学后」推进到「基地系列」，账本 0→60、剩余候选 1160→1130，`extra` 未变。
 - 不改运行时、不升版本、不升 SW；check-data / test-merge / check-deploy 复核。
+
+## 43. v1.25.4 openBD 续补（2026-11-29）
+
+- 刷新后的 228 个新 ISBN 增量查 openBD：补书系 +93（4097→4190）、日文版首发 +170（3917→4087），出版社/封面无新增。
+- 只改 extra 包；check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.4，SW `yuc-ln-shell-v73`。
