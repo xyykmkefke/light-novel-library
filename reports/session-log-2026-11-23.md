@@ -567,3 +567,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 刷新后的 228 个新 ISBN 增量查 openBD：补书系 +93（4097→4190）、日文版首发 +170（3917→4087），出版社/封面无新增。
 - 只改 extra 包；check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.4，SW `yuc-ln-shell-v73`。
+
+## 44. v1.25.5 中文名第三批（2026-11-29）
+
+- `fill-cn` 再查 600 条（账本 920→1520），命中 46（7.7%），累计候选 103 条全部应用；缺中文名 2219→2173，覆盖 3204（59.6%）。
+- 全流水线重建：索引 4999/4000/5343，与核心逐 ID 一致；lite 2140 / rest 3237 不变。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.5，SW `yuc-ln-shell-v74`。
