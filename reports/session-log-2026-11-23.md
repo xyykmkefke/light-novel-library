@@ -610,3 +610,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 命中率 27.5%，低于上批 51%：本批起以「缺文库的单册」为主，NDL seriesTitle 覆盖较差。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.9，SW `yuc-ln-shell-v78`。
+
+## 50. v1.25.10 NDL 收尾（2026-11-29）
+
+- 第四批 120 条（全为缺文库的单册）只补 6 个书系，命中率 5%，ISBN/首发 0；对比标题检索批次 51%–64%，确认 NDL ISBN 反查对单册无 seriesTitle。
+- 决定 NDL 线收尾，剩余 191 条不再跑；书系 4253→4259，其余指标不变。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.10，SW `yuc-ln-shell-v79`。
