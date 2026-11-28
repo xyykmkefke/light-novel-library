@@ -596,3 +596,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 后续按 150 条/轮分批，跑完再发数据版。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.7，SW `yuc-ln-shell-v76`。
+
+## 48. v1.25.8 NDL 第二批（2026-11-29）
+
+- 跑 120 条（累计 122）：标题命中 61，fisbn 969→1027、单册 3690、任一覆盖 4656→4717（87.7%）、书系 +30、首发 +61。
+- 失败 2 条（超时 / rate limited）不记账，下轮重试。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.8，SW `yuc-ln-shell-v77`。
