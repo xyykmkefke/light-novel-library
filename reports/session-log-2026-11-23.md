@@ -548,3 +548,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 任一 ISBN 覆盖 4590→4639（86.3%）；只改 extra 包，不动核心与索引。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.2，SW `yuc-ln-shell-v71`。
+
+## 41. v1.25.3 中文名续跑（2026-11-29）
+
+- `fill-cn` 再查 600 条（累计 845），命中 27；应用后新增 34 条中文名，缺口 2253→2219（覆盖 3158）。
+- 按 `clean-series → build-index → split-shards` 全流水线重建；索引 4995/4000/5343，与核心逐 ID 一致。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.3，SW `yuc-ln-shell-v72`。
