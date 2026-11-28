@@ -2,7 +2,9 @@
 
 本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5377 条核心数据，另从系列关联补入 7995 卷懒加载卷包，合计 13372 条；其中 892 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3685 个单册 ISBN、905 个系列首卷 ISBN、3917 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
-状态：**v1.25.0 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+状态：**v1.25.1 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+
+v1.25.1：搜索索引重建——v1.25.0 只跑了 `build-index` 没跑 `split-shards`，三个索引包仍是旧快照（全拼 4705、罗马字 3805、作者 5050，还残留 2~3 个已删条目的 ID），新条目搜不到作者/全拼。按 `clean-series → build-index → split-shards` 重跑后为 4994 / 4000 / 5343，孤儿 ID 清零；`check-data` 新增「搜索索引与核心不同源」守卫（多一条或漏一条都会 FAIL）。
 
 v1.25.0：数据刷新——重抓 Bangumi 全部分页，核心 5076→5377（+304 新书 / 3 条上游改标「漫画」而移除），系列 1394→1483、子卷 2223→2313、默认可见 2026→2140，卷包 7817→7995（新增 249 卷的发售日已补齐）；ISBN 3490→3685，任一 ISBN 覆盖 4590 条（85.4%）。
 
@@ -207,6 +209,8 @@ npm run check-deploy  # 部署边界校验（完整核心不得进入 Pages）
 npm run build-pinyin  # 离线重算拼音首字母
 npm run build-index   # 生成全拼 / 罗马字 / 作者搜索索引包
 npm run split-shards  # 拆分分片（lite / rest / ch / 三个索引包）
+
+> 数据刷新后必须按 `clean-series` → `build-index` → `split-shards` 的顺序跑完三步：`clean-series` 会重写完整核心（丢掉 build-index 写入的全拼/罗马字），`split-shards` 才是生成三个索引包的那一步。`check-data` 会校验索引包与核心逐 ID 一致。
 npm run test-merge    # 同步合并逻辑单元测试（28 项）
 npm run verify        # 无头浏览器自动化验收（265 项）
 npm run check-shards  # 分片加载失败三态回归（27 项，需禁用 SW 才能模拟故障）
@@ -221,7 +225,7 @@ npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条�
 
 ## 本地存储
 
-同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v69`。
+同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v70`。
 
 ## 搜索支持的写法
 

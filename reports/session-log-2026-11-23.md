@@ -533,3 +533,11 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 字段：ISBN 3490→3685、任一覆盖 4396→4590（85.4%）；缺口 日期 133 / 中文名 2253 / 插图 1184 / 书系 1280 / 作者 40 / 出版社 60 / 封面 2。
 - 验收：`check-data` 0、`test-merge` 28/28、`check-deploy` 通过、`check-shards` 27/27、`audit-search` 17/17、`verify` 278/278。
 - 版本 1.25.0，SW `yuc-ln-shell-v69`。
+
+## 39. v1.25.1 索引包重建与守卫（2026-11-29）
+
+- 发现 v1.25.0 漏跑 `split-shards`：索引包仍是 5076 条旧快照（全拼 4705 / 罗马字 3805 / 作者 5050），残留 2~3 个已删 ID，新增条目搜不到作者/全拼。
+- 按 `clean-series → build-index → split-shards` 重跑：全拼 4994 / 罗马字 4000 / 作者 5343，孤儿清零；lite 2140 / rest 3237 不变。
+- `check-data` 新增「搜索索引与核心不同源」逐 ID 对账（三个包都要与核心等价），反向验证：注入 `999999999` → FAIL；还原 → 0。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.1，SW `yuc-ln-shell-v70`。
