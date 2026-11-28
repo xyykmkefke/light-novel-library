@@ -617,3 +617,11 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 决定 NDL 线收尾，剩余 191 条不再跑；书系 4253→4259，其余指标不变。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.10，SW `yuc-ln-shell-v79`。
+
+## 51. v1.26.0 数据刷新（2026-11-30）
+
+- 重抓全部分页：核心 5377→5388（+11），系列 1483→1489，默认可见 2140→2146，一般小说 897；卷包 7995→7983（12 卷因关联变化不再补入，check-data 0）。
+- 新增 6 卷发售日已补；ISBN 3700 + 首卷 1053（任一 4753 / 88.2%）、书系 4260、中文名 3224。
+- 全流水线重建：lite 2146 / rest 3242 / ch 1188、索引 5010/4004/5354，逐 ID 一致。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.26.0，SW `yuc-ln-shell-v80`。
