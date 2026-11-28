@@ -16,6 +16,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA_FILE = path.join(ROOT, 'data', 'light-novels-extra.js');
 const CORE_FILE = path.join(ROOT, 'data', 'light-novels.js');
 const CACHE_DIR = path.join(ROOT, 'data', 'build', 'ndl');
+// 已查过的 ID 记账：NDL 经代理约 6 秒/条，一轮跑不完，必须能分批推进而不是每次从队首重来
+const PROGRESS_FILE = path.join(CACHE_DIR, '_checked.json');
 const API = 'https://ndlsearch.ndl.go.jp/api/opensearch';
 const UA = 'yuc-light-novel-list/1.0';
 
@@ -144,10 +146,16 @@ const noLine = core.filter((x) => {
 });
 
 // 先补 ISBN（价值更高），再补文库名；两类合计按 LIMIT 截断
+const checked = new Set();
+try {
+  const prev = JSON.parse(await readFile(PROGRESS_FILE, 'utf8'));
+  if (Array.isArray(prev.checked)) prev.checked.forEach((id) => checked.add(String(id)));
+} catch { /* 首次运行 */ }
+const persistChecked = () => writeFile(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
 const targets = [
   ...noIsbn.map((x) => ({ x, mode: 'title' })),
   ...noLine.map((x) => ({ x, mode: 'isbn' })),
-].slice(0, LIMIT);
+].filter(({ x }) => !checked.has(String(x.i))).slice(0, LIMIT);
 
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
 async function flush() {
@@ -197,11 +205,14 @@ for (let i = 0; i < targets.length; i += 1) {
     console.log(`进度 ${i + 1}/${targets.length}：${x.cn || x.n} 失败 ${err.message}`);
     continue;
   }
+  checked.add(String(x.i));
   if ((i + 1) % 25 === 0) {
     await flush();
+    await persistChecked();
     console.log(`进度 ${i + 1}/${targets.length}：ISBN ${stats.isbnFilled} / 文库 ${stats.lineFilled} / 出版社 ${stats.pubFilled}`);
   }
 }
 
 await flush();
-console.log(`NDL 完成：查询 ${targets.length} 条，标题命中 ${stats.titleHit}，补 ISBN ${stats.isbnFilled}、文库 ${stats.lineFilled}、出版社 ${stats.pubFilled}、首发日 ${stats.jdFilled}，未命中 ${stats.miss}`);
+await persistChecked();
+console.log(`NDL 完成：本轮 ${targets.length} 条，标题命中 ${stats.titleHit}，补 ISBN ${stats.isbnFilled}、文库 ${stats.lineFilled}、出版社 ${stats.pubFilled}、首发日 ${stats.jdFilled}，未命中 ${stats.miss}；累计已查 ${checked.size}`);
