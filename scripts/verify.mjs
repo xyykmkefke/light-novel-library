@@ -2614,8 +2614,15 @@ async function main() {
       (await cdp.evaluate(`(() => !document.getElementById('empty').hidden)()`)) === true);
     check('空状态提供放宽条件', (await count('#empty .btn')) > 0);
     await click('#resetFilters');
-    check('清除筛选后恢复列表',
-      (await cdp.evaluate(`(() => document.querySelectorAll('.card').length)()`)) > 0);
+    // 重置后是异步渲染 + 空闲补齐：固定 250ms 在机器负载高时会读到 0 张卡
+    // （2026-11-28 实测偶发一次）。改为等卡片真正出现，最多 4s；断言仍是「必须有卡」。
+    let resetCards = 0;
+    for (let i = 0; i < 40; i += 1) {
+      resetCards = await cdp.evaluate(`(() => document.querySelectorAll('.card').length)()`);
+      if (resetCards > 0) break;
+      await sleep(100);
+    }
+    check('清除筛选后恢复列表', resetCards > 0, `cards=${resetCards}`);
 
     // ---- 搜索联想 ----
     const sugTitle = await cdp.evaluate(`(() => {
