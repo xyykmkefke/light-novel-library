@@ -541,3 +541,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - `check-data` 新增「搜索索引与核心不同源」逐 ID 对账（三个包都要与核心等价），反向验证：注入 `999999999` → FAIL；还原 → 0。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.1，SW `yuc-ln-shell-v70`。
+
+## 40. v1.25.2 ISBN 续补（2026-11-29）
+
+- `find-isbn` 复查 287 条无 ISBN 的日文条目：114 条有同名书、49 条系列首卷可确认，补 fisbn 905→954；单册 0（同名不同版不猜）。
+- 任一 ISBN 覆盖 4590→4639（86.3%）；只改 extra 包，不动核心与索引。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.25.2，SW `yuc-ln-shell-v71`。
