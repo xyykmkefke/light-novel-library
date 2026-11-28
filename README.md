@@ -1,8 +1,10 @@
 # 轻小说库 · 阅读记录
 
-本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5377 条核心数据，另从系列关联补入 7995 卷懒加载卷包，合计 13372 条；其中 892 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3696 个单册 ISBN、1054 个系列首卷 ISBN、3917 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
+本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5388 条核心数据，另从系列关联补入 7983 卷懒加载卷包，合计 13371 条；其中 891 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3700 个单册 ISBN、1053 个系列首卷 ISBN、4197 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
-状态：**v1.25.10 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+状态：**v1.26.0 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
+
+v1.26.0：数据刷新——重抓 Bangumi 全部分页，核心 5377→5388（+11），系列 1483→1489、默认可见 2140→2146；卷包 7983 卷（新增 6 卷发售日已补），任一 ISBN 覆盖 4753 条（88.2%）、书系 4260、中文名 3224。
 
 v1.25.10：NDL 收尾——第四批 120 条只补到 6 个书系（命中率 5%），确认 NDL 的 ISBN 反查对「缺文库的单册」基本没有 seriesTitle，这条线到此为止；剩余约 191 条不再重复跑。
 
@@ -193,12 +195,12 @@ v1.0.1：清理残留代码；纯日文标题补罗马字首字母；评分排�
 
 - 来源：Bangumi（bgm.tv），`type=1` 书籍，`tag=轻小说` 与 `tag=小说`，通过镜像 `bgmapi.anibt.net` 抓取
 - 扩展来源：RanobeDB（<https://ranobedb.org>，ODbL），日文原名、≥2 卷、与 Bangumi 标题去重；扩展书目无中文名与 Bangumi 评分，保留封面、卷数、起始发售日与 RanobeDB 链接
-- 规模：核心 5377 条（轻小说 4485 / 一般小说 892）；系列 1483 / 单册 3894 / 子卷 2313；默认可见 2140 条；重复版本 78 条默认隐藏
-- 卷包：7995 条（单行本 + 番外篇 + RanobeDB 补卷），按需加载；其中 7943 条带发售日（逐卷详情补全），展开后共 13372 条轻小说
-- 统计：系列内 10308 册，按上/中/下折合 10213 故事卷
+- 规模：核心 5388 条（轻小说 4491 / 一般小说 897）；系列 1489 / 单册 3899 / 子卷 2313；默认可见 2146 条；重复版本 78 条默认隐藏
+- 卷包：7983 条（单行本 + 番外篇 + RanobeDB 补卷），按需加载；其中 7931 条带发售日（逐卷详情补全），展开后共 13371 条轻小说
+- 统计：系列内 10296 册，按上/中/下折合 10201 故事卷
 - 扩展书目：8487 个系列 / 31254 卷，默认隐藏，开关打开后按需加载
-- 字段：作者 5337 条、插图 4193 条、书系 4259 条、出版社 5317 条、发售日 5244 条（含年 / 月精度）、中文名 3219 条、ISBN 3685 条、系列首卷 ISBN 905 条、日文版发售日 4198 条（任一 ISBN 覆盖 4750 条，88.3%）
-- 文件：`data/light-novels-lite.js`（首屏默认可见，约 516 KB，gzip 约 169 KB）+ `data/light-novels-rest.js`（子卷 / 一般小说 / 重复版本，约 736 KB，gzip 约 184 KB，后台加载）+ `data/light-novels-ch.js`（系列子卷索引，约 99 KB，gzip 约 35 KB，打开系列详情时按需加载）+ `data/light-novels.js`（完整核心，供构建脚本使用）+ `data/light-novels-extra.js`（详情字段，约 671 KB）+ `data/light-novels-volumes.js`（卷包，约 1.48 MB，gzip 约 300 KB）+ `data/light-novels-rn.js`（扩展书目，约 2.9 MB，gzip 约 721 KB，按需加载）
+- 字段：作者 5348 条、插图 4198 条、书系 4260 条、出版社 5328 条、发售日 5252 条（含年 / 月精度）、中文名 3224 条、ISBN 3700 条、系列首卷 ISBN 1053 条、日文版发售日 4197 条（任一 ISBN 覆盖 4753 条，88.2%）
+- 文件：`data/light-novels-lite.js`（首屏默认可见，约 518 KB，gzip 约 169 KB）+ `data/light-novels-rest.js`（子卷 / 一般小说 / 重复版本，约 739 KB，gzip 约 186 KB，后台加载）+ `data/light-novels-ch.js`（系列子卷索引，约 99 KB，gzip 约 35 KB，打开系列详情时按需加载）+ `data/light-novels.js`（完整核心，供构建脚本使用）+ `data/light-novels-extra.js`（详情字段，约 684 KB）+ `data/light-novels-volumes.js`（卷包，约 1.48 MB，gzip 约 306 KB）+ `data/light-novels-rn.js`（扩展书目，约 2.9 MB，gzip 约 721 KB，按需加载）
 - 封面在数据里只存相对路径，运行时补全图片域名；图片本身按 100w / 200w / 400w 自适应，列表与看板优先取 100w
 - 清洗：优先用 Bangumi 关联接口的「单行本」关系标记子卷，关系缺失时退回标题规则
 - 增强：子卷缺失的书系/插图/作者/出版社/题材从父系列继承；漫画、画集、指南写入 `kind`
@@ -243,7 +245,7 @@ npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条�
 
 ## 本地存储
 
-同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v79`。
+同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v80`。
 
 ## 搜索支持的写法
 
