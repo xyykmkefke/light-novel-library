@@ -149,6 +149,26 @@ for (const [name, budget] of Object.entries(SIZE_BUDGET_KB)) {
   }
 }
 
+// 补全产物（cn / 卷日期 / 册数 / NDL 日期）里的 ID 必须还存在于核心或卷包：
+// 数据刷新会移除条目，fills 不会自动清理，残留 ID 会一直跟着发布。
+const fillIds = new Set([...coreIds]);
+volumes.forEach((v) => { if (v && v.i != null) fillIds.add(String(v.i)); });
+for (const [file, key] of [
+  ['data/cn-fills.json', 'fills'],
+  ['data/volume-fills.json', 'fills'],
+  ['data/ranobedb-counts.json', 'counts'],
+  ['data/ndl-date-fills.json', 'fills'],
+]) {
+  try {
+    const doc = JSON.parse(await readFile(path.join(ROOT, file), 'utf8'));
+    const map = doc[key] && typeof doc[key] === 'object' ? doc[key] : {};
+    const stale = Object.keys(map).filter((id) => !fillIds.has(id));
+    if (stale.length) {
+      issues.extra.push(`${file} 含 ${stale.length} 个已不存在的 ID（${stale.slice(0, 3).join('/')}）`);
+    }
+  } catch { /* 没有该文件时跳过 */ }
+}
+
 data.forEach((x, idx) => {
   const id = Number(x.i);
   if (!Number.isInteger(id) || id <= 0) issues.id.push(`${idx}:${x.i}`);

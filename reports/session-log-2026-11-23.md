@@ -686,3 +686,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - check-data 新增「子卷只能属于一个系列」校验：跨系列重复的 ch 引用直接 FAIL。
 - 反向验证：把 A 的首个子卷塞进 B 的 ch → 5 条 FAIL（归属重复 / chn 不一致 / 索引包不一致 / 元信息册数），还原后 0。
 - 不改运行时、不升版本；test-merge / check-deploy 复核。
+
+## 61. 补全产物死 ID 清理与守卫（2026-11-30，数据清理，不升版本）
+
+- check-data 新增：四个 fills 文件的 ID 必须存在于核心 ∪ 卷包。
+- 首跑抓到 volume-fills 里 22 个已消失的卷 ID，已删除（7999→7977）；反向验证：注入 999999999 → FAIL，还原 → 0。
+- 不改运行时、不升版本；check-deploy / test-merge 复核。
