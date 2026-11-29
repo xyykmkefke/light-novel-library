@@ -2788,7 +2788,9 @@ async function main() {
 
     // ---- 空结果恢复 ----
     await click('.tab[data-tab="all"]');
-    await setSearch('zzzz不存在的书名zzzz');
+    // 查询词用纯中文：带拉丁字母会先进「正在加载拼音/罗马字索引」分支，
+    // 那条特性由 check-shards 的慢索引钩子专门覆盖，这里不该跟索引加载赛跑。
+    await setSearch('这本书一定不存在');
     check('无结果时展示空状态',
       (await cdp.evaluate(`(() => !document.getElementById('empty').hidden)()`)) === true);
     check('空状态提供放宽条件', (await count('#empty .btn')) > 0);
@@ -4369,6 +4371,77 @@ async function main() {
     }))()`);
     check('未残留番剧全局数据', !legacy.animeData && !legacy.animeMeta && !legacy.animeLite,
       JSON.stringify(legacy));
+
+    // ---- 导入：已有条目走「本地优先」合并，meta 节要落地（§9.107 A 组补测）----
+    // 原有用例只导两个**新** id、且不带 meta，等于「合并分支」和「纠错节」都没测过：
+    // 一旦哪天合并逻辑写成覆盖，用户的本地书评/进度会被旧备份无声冲掉。
+    const importMerge = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const KEY = 'yuc_ln_mine_v1';
+      const pickId = ${JSON.stringify(pick.id)};
+      const out = {};
+      // 先让本地真的有一条书评与一个评分，否则「本地优先」与「空则补入」分不开
+      location.hash = 'd=' + pickId;
+      await wake(400);
+      const rs = document.getElementById('reviewShort');
+      rs.value = '本地书评甲';
+      rs.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(150);
+      document.getElementById('reviewSave').click();
+      await wake(500);
+      location.hash = '';
+      await wake(300);
+      const mineBefore = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const cur = mineBefore[pickId] || {};
+      out.before = { s: cur.s, r: cur.r, rv: cur.rv, vol: cur.vol, fm: cur.fm, ow: cur.ow };
+      const spare = (window.LN_DATA || []).find((v) => !v.gn && !v.c && !v.ver && !mineBefore[String(v.i)]);
+      if (!spare) return out;
+      out.newId = String(spare.i);
+      const payload = {
+        app: 'light-novel-library',
+        items: [
+          { id: pickId, status: 'drop', vol: (Number(cur.vol) || 0) + 5, rating: 1,
+            review: '远端书评', note: '远端笔记', format: 'ebook', owned: true,
+            formatUpdatedAt: Date.now() + 5000 },
+          { id: out.newId, status: 'doing', vol: 2, rating: 7, review: '新书书评', note: '新书笔记' },
+        ],
+        meta: { },
+      };
+      payload.meta[pickId] = { au: '导入作者甲', al: ['导入别名'] };
+      const input = document.getElementById('fileInput');
+      const dt = new DataTransfer();
+      dt.items.add(new File([JSON.stringify(payload)], 'backup.json', { type: 'application/json' }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      for (let i = 0; i < 40; i += 1) {
+        if (/导入完成|导入失败/.test(document.getElementById('toast').textContent || '')) break;
+        await wake(150);
+      }
+      out.toast = (document.getElementById('toast').textContent || '').trim();
+      const after = JSON.parse(localStorage.getItem(KEY) || '{}');
+      out.newEntry = after[out.newId] || null;
+      const m = after[pickId] || {};
+      out.merged = { s: m.s, r: m.r, rv: m.rv, vol: m.vol, fm: m.fm, ow: m.ow };
+      location.hash = 'd=' + pickId;
+      await wake(500);
+      out.detailText = (document.getElementById('detailMeta') || {}).textContent || '';
+      location.hash = '';
+      await wake(300);
+      return out;
+    })()`);
+    check('导入时已有条目按「本地优先」合并、meta 节落地',
+      !!importMerge.newEntry &&
+      importMerge.newEntry.s === 'doing' && Number(importMerge.newEntry.r) === 7 &&
+      importMerge.newEntry.rv === '新书书评' &&
+      importMerge.merged.s === importMerge.before.s &&
+      importMerge.merged.rv === '本地书评甲' &&
+      // 评分为 0 视为「没打过分」，按规则由远端补入（本地优先只保护非空值）
+      Number(importMerge.merged.r) === (Number(importMerge.before.r) || 1) &&
+      Number(importMerge.merged.vol) === (Number(importMerge.before.vol) || 0) + 5 &&
+      importMerge.merged.fm === 'ebook' && Number(importMerge.merged.ow) === 1 &&
+      /新增 1 本，合并 1 本/.test(importMerge.toast) && /纠错 1 条/.test(importMerge.toast) &&
+      /导入作者甲/.test(importMerge.detailText),
+      JSON.stringify(importMerge));
 
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
