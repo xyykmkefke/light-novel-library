@@ -132,6 +132,55 @@ await mkdir(CACHE_DIR, { recursive: true });
 const extra = parseObject(await readFile(EXTRA_FILE, 'utf8'), 'LN_EXTRA');
 const core = parseArray(await readFile(CORE_FILE, 'utf8'), 'LN_DATA');
 
+// --mode=dates：用 ISBN 反查补核心缺失的发售日，产物 data/ndl-date-fills.json（由 clean-series 应用）
+if (process.argv.includes('--mode=dates')) {
+  const OUT = path.join(ROOT, 'data', 'ndl-date-fills.json');
+  const PROGRESS = path.join(CACHE_DIR, '_checked-dates.json');
+  let prev = { fills: {}, checked: [] };
+  try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* 首次运行 */ }
+  const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
+  const checked = new Set(Array.isArray(prev.checked) ? prev.checked.map(String) : Object.keys(fills));
+  const persist = () => writeFile(OUT, `${JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked], fills })}\n`, 'utf8');
+  let dateChecked = new Set();
+  try { dateChecked = new Set(JSON.parse(await readFile(PROGRESS, 'utf8')).checked.map(String)); } catch { /* 首次 */ }
+  const targets = core.filter((x) => {
+    if (x.d || dateChecked.has(String(x.i))) return false;
+    const f = extra[String(x.i)] || {};
+    return /^\d{13}$/.test(String(f.isbn || f.fisbn || ''));
+  }).slice(0, LIMIT);
+  let hit = 0;
+  let miss = 0;
+  for (let i = 0; i < targets.length; i += 1) {
+    const x = targets[i];
+    const f = extra[String(x.i)] || {};
+    const isbn = f.isbn || f.fisbn;
+    try {
+      const xml = await cachedGet(`i:${isbn}`, `${API}?isbn=${isbn}&cnt=3`);
+      const list = items(xml);
+      const date = dateFromNdl(list.map((it) => it.issued).find(Boolean));
+      if (date) {
+        fills[String(x.i)] = date;
+        hit += 1;
+      } else {
+        miss += 1;
+      }
+    } catch (err) {
+      console.log(`日期 ${i + 1}/${targets.length}：${x.cn || x.n} 失败 ${err.message}`);
+      continue;
+    }
+    dateChecked.add(String(x.i));
+    if ((i + 1) % 25 === 0) {
+      await persist();
+      await writeFile(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
+      console.log(`日期进度 ${i + 1}/${targets.length}：命中 ${hit}`);
+    }
+  }
+  await persist();
+  await writeFile(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
+  console.log(`NDL 日期完成：本轮 ${targets.length} 条，补日期 ${hit}，无结果 ${miss}，累计候选 ${Object.keys(fills).length}`);
+  process.exit(0);
+}
+
 const noIsbn = core.filter((x) => {
   if (x.rn || x.gn) return false;
   const f = extra[String(x.i)] || {};
