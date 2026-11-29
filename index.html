@@ -6066,6 +6066,9 @@
     return {
       name: name,
       tab: state.tab, q: state.q, year: state.year, kind: state.kind,
+      // 书系筛选以前不在里面：保存后再套用，书系条件会静默消失，
+      // 而 filterCount 又把它算进「筛选 · N」，用户只能看到数字对不上（§9.107 C3）
+      line: state.line,
       hideChildren: state.hideChildren, includeNovel: state.includeNovel,
       showVersions: state.showVersions, showRn: state.showRn,
       genre: state.genre, sort: state.sort,
@@ -6085,6 +6088,7 @@
       rn: !!v.showRn,
       gr: v.genre || 'all', o: v.sort, st: v.status, om: !!v.onlyMine, hs: !!v.highScore,
       hm: !!v.hideMine, v: v.view, ms: v.mineSort,
+      ln: v.line || '',
       fmt: v.fmt || 'all', owd: !!v.ownedOnly,
       gb: v.group ? v.groupBy : '', q: v.q || ''
     });
