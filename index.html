@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#0a0b0d">
-<meta name="version" content="1.27.3">
+<meta name="version" content="1.27.4">
 <style>
   :root {
     --bg: #0d0f14;
@@ -3166,7 +3166,7 @@
 </main>
 
 <footer class="wrap">
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.27.3</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.27.4</span>
 </footer>
 
 <div class="modal" id="modal" hidden>
@@ -7986,23 +7986,10 @@
   });
 
   $('clearFiltersBtn').addEventListener('click', function () {
-    state.kind = 'all';
-    state.genre = 'all';
-    state.line = '';
-    state.status = 'all';
-    state.onlyMine = false;
-    state.highScore = false;
-    state.hideMine = false;
-    state.hideChildren = true;
-    state.includeNovel = false;
-    state.showVersions = false;
-    state.showRn = false;
-    state.fmt = 'all';
-    state.ownedOnly = false;
-    state.q = '';
-    searchEl.value = '';
-    syncControls();
-    render();
+    // 这是「清除筛选」的第三个入口（空状态按钮、命令面板之外）。它以前也自己抄了一份
+    // 字段清单，漏了 year 与 sort —— 而这两项都计入「筛选 · N」，于是按钮上写着
+    // 「清除筛选 · 2」，点完还剩一个条件（§9.107 复盘：同一份清单抄三遍必漂）。
+    resetAllFilters();
     renderHist();
     toast('已清除筛选条件');
   });
