@@ -2,6 +2,7 @@
 // 用法：node scripts/check-docs.mjs
 // 只读；数据刷新后先跑它，按提示改文档，避免出现「页码写 5377、数据已经 5388」这类漂移
 import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -109,6 +110,27 @@ expect('README 包体积 ch', hasText(readme, `约 ${chKB} KB`), `应为 ${chKB}
 expect('README 包体积 extra', hasText(readme, `约 ${extraKB} KB`), `应为 ${extraKB} KB`);
 expect('README 包体积 volumes', hasText(readme, `约 ${volumesMB} MB`), `应为 ${volumesMB} MB`);
 expect('README 包体积 rn', hasText(readme, `约 ${rnMB} MB`), `应为 ${rnMB} MB`);
+
+// 部署边界的三项计数也写在 HANDOVER §10.1，以前没人对账：第 3 条一度停在
+// 「21 项排除」，而实际已是 22（2026-11-29 实见）。直接拿 check-deploy 的汇总行
+// 做单一来源，不把 _config.yml 的解析逻辑再抄一份到这里。
+const deploy = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check-deploy.mjs')], {
+  cwd: ROOT,
+  encoding: 'utf8',
+});
+const deployOut = `${deploy.stdout || ''}${deploy.stderr || ''}`;
+const dm = deployOut.match(/(\d+) 项排除，(\d+) 个运行时文件，(\d+) 个运行时数据包/);
+expect('check-deploy 汇总行', deploy.status === 0 && !!dm,
+  `未通过或未取到汇总行：${deployOut.trim().slice(-160)}`);
+if (dm) {
+  const [, ex, rt, pk] = dm;
+  expect('HANDOVER §10.1 部署边界（第 3 条）',
+    hasText(handover, `${ex} 项排除 / ${rt} 个运行时文件 / ${pk} 个运行时数据包`),
+    `应含「${ex} 项排除 / ${rt} 个运行时文件 / ${pk} 个运行时数据包」`);
+  expect('HANDOVER §10.1 部署边界（第 9 条）',
+    hasText(handover, `校验 ${ex} 项排除、${rt} 个运行时文件（其中 ${pk} 个数据包）`),
+    `应含「校验 ${ex} 项排除、${rt} 个运行时文件（其中 ${pk} 个数据包）」`);
+}
 
 if (problems.length) {
   console.error('文档数字与数据不一致：');
