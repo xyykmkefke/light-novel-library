@@ -4814,6 +4814,65 @@ async function main() {
       /还没有保存的视图/.test(viewApplyDel.menuEmptyText || ''),
       JSON.stringify(viewApplyDel));
 
+    // ---- 备份提示与改动计数（§9.107 A 组最后一条）----
+    // 这条链路是「用户以为自己有备份」的最后一道提示：从未备份 → 上次备份日期 →
+    // 改动累计到阈值主动提醒。此前零断言，坏了的表现是「一直在说已备份/一直不提醒」。
+    const backupHint = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const BACKUP = 'yuc_ln_backup_v1';
+      const DIRTY = 'yuc_ln_dirty_v1';
+      const WARN = 'yuc_ln_backup_warn_v1';
+      const hintEl = () => document.getElementById('backupHint');
+      const out = {};
+      location.hash = 'tab=all';
+      await wake(400);
+      // 清成「从未备份」，再触发一次渲染
+      [BACKUP, DIRTY, WARN].forEach((k) => localStorage.removeItem(k));
+      document.querySelector('.tab[data-tab="all"]').click();
+      await wake(400);
+      out.fresh = { hidden: hintEl().hidden, text: (hintEl().textContent || '').trim() };
+      // 真实导出一次 JSON 备份
+      document.getElementById('exportBtn').click();
+      await wake(600);
+      out.afterExport = {
+        at: localStorage.getItem(BACKUP),
+        dirty: localStorage.getItem(DIRTY),
+        text: (hintEl().textContent || '').trim(),
+      };
+      // 制造「改动累计到阈值」：先置 4，再做一次真实改动
+      localStorage.setItem(DIRTY, '4');
+      document.querySelector('.tab[data-tab="all"]').click();
+      await wake(300);
+      location.hash = 'd=' + ${JSON.stringify(pick.id)};
+      await wake(400);
+      const rs = document.getElementById('reviewShort');
+      rs.value = '备份提醒测试';
+      rs.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(150);
+      document.querySelector('#toast').textContent = '';
+      document.getElementById('reviewSave').click();
+      await wake(500);
+      out.dirtyNow = localStorage.getItem(DIRTY);
+      // 提醒延后 1.2s 弹，避开动作自己的 toast
+      out.saveToast = (document.getElementById('toast').textContent || '').trim();
+      await wake(1600);
+      out.warnToast = (document.getElementById('toast').textContent || '').trim();
+      out.warnKey = localStorage.getItem(WARN) || '';
+      out.hintAtThreshold = (hintEl().textContent || '').trim();
+      location.hash = '';
+      await wake(300);
+      return out;
+    })()`);
+    check('备份提示按「未备份 / 上次备份 / 改动超阈值」三态切换',
+      backupHint.fresh?.hidden === false && /尚未备份/.test(backupHint.fresh?.text || '') &&
+      !!backupHint.afterExport?.at && !backupHint.afterExport?.dirty &&
+      /上次备份 \d+\/\d+/.test(backupHint.afterExport?.text || '') &&
+      backupHint.dirtyNow === '5' &&
+      /5 处改动/.test(backupHint.warnToast || '') &&
+      !!backupHint.warnKey &&
+      /有 5 处改动待备份/.test(backupHint.hintAtThreshold || ''),
+      JSON.stringify(backupHint));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
