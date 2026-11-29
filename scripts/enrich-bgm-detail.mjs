@@ -3,6 +3,10 @@
 // 只读查询；原始结果缓存在 data/build/bgm-subject/，候选写入 data/bgm-detail-fills.json（随仓库提交）
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, ['--fields','--all','--limit','--delay','--refresh']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CACHE_DIR = path.join(ROOT, 'data', 'build', 'bgm-subject');

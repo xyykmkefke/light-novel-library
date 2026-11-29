@@ -4,6 +4,10 @@
 // 端点无鉴权、无分页，relation 为中文标签：插图 / 作者 / 出版社 / 书系。
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, ['--limit','--delay']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA_FILE = path.join(ROOT, 'data', 'light-novels-extra.js');

@@ -4,6 +4,10 @@
 // 结果按 ISBN 缓存在 data/build/openbd/，可重复运行增量补齐。
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, []);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA_FILE = path.join(ROOT, 'data', 'light-novels-extra.js');

@@ -3,6 +3,10 @@
 // 只读查询；详情缓存复用 data/build/bgm-subject/，可中断续跑（已查过的 ID 记在 checked 里）。
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, ['--limit','--delay','--concurrency']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VOLUME_FILE = path.join(ROOT, 'data', 'light-novels-volumes.js');

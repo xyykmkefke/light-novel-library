@@ -11,6 +11,10 @@ import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
 import { buildData, buildMissingVolumes } from './clean-series.mjs';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, ['--refresh','--refresh-pages','--no-relations']);
 
 const BASE = 'https://bgmapi.anibt.net';
 const PAGE_SIZE = 20;

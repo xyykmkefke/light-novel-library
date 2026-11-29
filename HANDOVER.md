@@ -2616,6 +2616,16 @@ v1.26.1 那次改文档时，HANDOVER 从头部到 §9.82 整份被复制了一�
 
 **教训**：三个脚本各自复制一份浏览器启动参数，就是这样漂移的；参数正确性靠「记得同步」不可靠，将来若再新增第四个脚本，要么复用同一份常量，要么在 CI 里断言每个 spawn 都包含这组防呆参数。
 
+## 9.95 补全脚本的参数白名单（2026-11-30，内部质量，不升版本）
+
+八个会发网络请求的脚本（fetch-books / enrich-openbd / enrich-bgm-detail / enrich-bgm-persons / fill-bgm-cn / enrich-volume-dates / find-isbn / enrich-ndl）此前都会**静默忽略不认识的参数**。这不是形式问题：`enrich-ndl --mod=dates` 拼错一个字母，脚本会当作没给 `--mode`，转头去跑默认的「缺 ISBN / 缺文库」模式——几十条请求、十几分钟，跑的还不是你想跑的东西；类似地 `--lmits=300` 会退化成默认 1000。
+
+新增 `scripts/args.mjs` 的 `assertKnownFlags`：把 `--flag=value` 拆出 flag 名，不在白名单里就打印「未知参数 / 可用参数」并以 **exit 2** 退出。八个脚本各自声明自己的白名单，位置在 import 之后、任何请求之前。
+
+验证：`node scripts/enrich-ndl.mjs --mod=dates` → `未知参数：--mod`、exit 2；正常参数 `--mode=dates --limit=1` 与 `fill-bgm-cn --limit=1` 仍能跑通。冒烟测试写过的 fills 文件已还原，提交里只有脚本。
+
+**教训**：长任务脚本的「默认行为」本身就是一种约定，拼错参数静默回落比报错更危险——它会在你以为什么都没发生时真正花钱花时间。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
