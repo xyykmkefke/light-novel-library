@@ -2823,6 +2823,18 @@ function withExtra(done) {
 
 验收：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时文件 / 10 数据包、check-shards 28/28、audit-search 17/17、verify 278/278、check-docs（v1.27.1、`yuc-ln-shell-v83`）。五处版本 1.27.0 → **1.27.1**，SW `yuc-ln-shell-v82` → **v83**（index.html 是预缓存壳文件，改了必须换缓存名，否则老客户端拿不到修复）。
 
+## 9.109 保存/套用视图会静默丢掉「书系」筛选（2026-11-29，缺陷修复，待合并发布）
+
+修 §9.107 C3。`currentView()` 的字段表里没有 `line`，`applyView()` 的 `applyStateMap` 也没传 `ln`：用户选了某个书系 → 保存视图 → 之后套用，书系条件**静默消失**，列表里多出别的书系的书；而 `filterCount`（§6879）把 `state.line` 算进「筛选 · N」，于是用户看到的是「筛选 · 1」但下拉框在「全部」。
+
+修法两行：`currentView` 增加 `line: state.line`，`applyView` 的 state map 增加 `ln: v.line || ''`。`ln` 本来就是合法的 map 键（`applyStateMap` §4782 会校验并写 `state.line`，偏好与 hash 也都用它），所以不需要新的校验分支。
+
+回归断言（`verify.mjs`，278 → **279** 项）：走真实入口——展开书系下拉（`pointerdown` 才加载选项）→ 选第一个书系并 `change` → 点「视图」保存（prompt 替身）→ 直接把下拉清回「全部」→ 套用该视图，要求 ①存进 `yuc_ln_views_v1` 的视图对象 `line` 等于选中值、②套用后下拉回到该值、③hash 里出现 `ln=`。**反向证明用静态判据**：旧实现里视图对象根本没有 `line` 键，`saved[0].line` 必为 `undefined`，第一条就红——不需要再跑一遍缺陷态。
+
+验证：verify **279/279**（其余断言无变化）。CRLF 与截图噪声已还原，工作区只含 `index.html` / `verify.mjs` / 本节。
+
+**待办（下次发版时一起做）**：本轮距 v1.27.1 发布不足 2 小时，按发版节奏只 commit + push、不升版本；下次发版（v1.27.2）要同时把 README 第 5 行「自动化验收 278 项」、HANDOVER 第 4 行「278/278」、§10.1 第 3 条与 §11 交接提示词里的 278 全部改成 279，并换 SW 缓存名。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）

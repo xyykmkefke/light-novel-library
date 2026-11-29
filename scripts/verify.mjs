@@ -1912,6 +1912,62 @@ async function main() {
       viewsRecover.stored > 0,
       JSON.stringify(viewsRecover));
 
+    // ---- 视图必须连「书系」一起存（§9.107 C3）----
+    // currentView 以前没有 line 字段、applyView 也不传 ln：保存视图时书系条件静默
+    // 丢失，套用后列表多出别的书系，而「筛选 · N」还把 line 算进去，用户只能看到
+    // 数字对不上。这里走真实入口：先选一个书系 → 存视图 → 清掉书系 → 套用视图。
+    const viewLine = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const sel = document.getElementById('lineFilter');
+      const menu = document.getElementById('viewsMenu');
+      const out = {};
+      // 书系选项首次展开才加载
+      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
+      out.optionCount = sel.options.length;
+      if (sel.options.length < 2) return out;
+      out.want = sel.options[1].value;
+      sel.value = out.want;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(500);
+      const rawPrompt = window.prompt;
+      window.prompt = () => '书系视图';
+      try {
+        menu.hidden = true;
+        document.getElementById('viewsBtn').click();
+        await wake(60);
+        const save = menu.querySelector('[data-view-save]');
+        if (save) save.click();
+        await wake(100);
+      } finally { window.prompt = rawPrompt; menu.hidden = true; }
+      const saved = JSON.parse(localStorage.getItem('yuc_ln_views_v1') || '[]');
+      out.savedLine = (saved[0] || {}).line || '';
+      // 清掉书系条件再套用视图
+      sel.value = 'all';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(400);
+      out.afterClear = sel.value;
+      menu.hidden = true;
+      document.getElementById('viewsBtn').click();
+      await wake(60);
+      const apply = menu.querySelector('[data-view-apply="0"]');
+      if (apply) apply.click();
+      await wake(600);
+      out.applied = document.getElementById('lineFilter').value;
+      out.hashHasLn = /(^|[#&])ln=/.test(location.hash);
+      // 复原：清视图、书系回到「全部」
+      localStorage.removeItem('yuc_ln_views_v1');
+      menu.hidden = true;
+      sel.value = 'all';
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(300);
+      return out;
+    })()`);
+    check('视图保存与套用带上「书系」条件',
+      !!viewLine.want && viewLine.savedLine === viewLine.want &&
+      viewLine.applied === viewLine.want && viewLine.hashHasLn === true,
+      JSON.stringify(viewLine));
+
     // ---- 「复制视图链接」不能把「正在看哪本书」一起带出去 ----
     //
     // copyViewBtn 原来直接复制 location.href，而 openDetail() 末尾会
