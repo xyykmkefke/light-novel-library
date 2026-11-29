@@ -100,6 +100,40 @@ if (`${index}\n${sw}`.includes(FULL_CORE)) {
   problems.push(`${FULL_CORE} 不应被页面或 SW 引用`);
 }
 
+// SW 预缓存分类：除了明确按需加载的分片，所有运行时文件都必须进 SHELL。
+// 新增一个运行时文件却忘了加进 SHELL，离线首次打开就会缺它；只靠人工比对发现不了。
+const LAZY_RUNTIME = new Set([
+  'data/light-novels-rest.js',
+  'data/light-novels-volumes.js',
+  'data/light-novels-rn.js',
+  'data/light-novels-au.js',
+  'data/light-novels-pyf.js',
+  'data/light-novels-rpy.js',
+]);
+const shellMatch = sw.match(/var SHELL = \[([\s\S]*?)\];/);
+const shell = new Set(
+  (shellMatch ? shellMatch[1] : '')
+    .split(',')
+    .map((s) => s.trim().replace(/^['"]|['"]$/g, ''))
+    .filter(Boolean),
+);
+if (!shellMatch) problems.push('sw.js 未找到 SHELL 列表');
+for (const file of RUNTIME_FILES) {
+  if (file === 'sw.js') continue; // 自身由浏览器注册机制管理，不预缓存
+  const inShell = shell.has(file) || shell.has(`./${file}`);
+  if (LAZY_RUNTIME.has(file) && inShell) {
+    problems.push(`按需加载的分片不应进预缓存：${file}`);
+  } else if (!LAZY_RUNTIME.has(file) && !inShell) {
+    problems.push(`运行时文件未进 SW 预缓存：${file}`);
+  }
+}
+for (const url of shell) {
+  const rel = url.replace(/^\.\//, '');
+  if (rel && rel !== '' && !RUNTIME_FILES.includes(rel)) {
+    problems.push(`SHELL 含非运行时路径：${url}`);
+  }
+}
+
 for (const file of runtimeRefs) {
   try {
     await access(path.join(ROOT, file));
