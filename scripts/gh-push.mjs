@@ -121,6 +121,12 @@ gh(['api', '-X', 'PATCH', `repos/${OWNER}/${REPO}/git/refs/heads/${BRANCH}`], {
 });
 
 console.log(`已更新 ${BRANCH} → ${newCommit.sha.slice(0, 7)}`);
-console.log('注意：Git Data API 推送不产生 push 事件，CI 与 Pages 都不会自动跑。');
-console.log('必须补：gh workflow run <ci>.yml --ref ' + BRANCH + ' 与 gh api -X POST repos/' + OWNER + '/' + REPO + '/pages/builds');
+// 「API 推送不产生 push 事件」这句原先写死在这里，2026-11-29 实测已不成立：
+// 同一次 API 推送出现了 event=push 的 data-check run（46241265113），
+// 与手动 dispatch 的那条重复跑了一整套 CI。所以这里不再断言「必须补」，
+// 而是要求先看这个 sha 上有没有自动 run，有就等它，别重复触发。
+console.log('推送完成。先看这个提交上有没有自动触发的 CI / Pages：');
+console.log(`  gh run list --limit 3 --json databaseId,event,headSha  # 找 ${newCommit.sha.slice(0, 7)} 的 run`);
+console.log('  有 push 事件的 run 就等它跑完，不要再次 dispatch；确实没有时才补：');
+console.log('  gh workflow run <ci>.yml --ref ' + BRANCH + ' 与 gh api -X POST repos/' + OWNER + '/' + REPO + '/pages/builds');
 console.log('OWNER=' + OWNER + ' REPO=' + REPO);

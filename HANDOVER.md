@@ -2701,6 +2701,20 @@ check-shard-failure、audit-search-coverage、measure-first-screen 三个脚本�
 
 不改运行时数据、不升版本、不升 SW。（标题日期按系统日期写 11-29；§9.95–9.100 标题里的 11-30 与实际提交日期 11-29 不符，属笔误，不在此批量改写历史条目。）
 
+## 9.102 gh-push 的收尾提示改准：API 推送现在会触发 push 事件（2026-11-29，工具措辞，不升版本）
+
+`scripts/gh-push.mjs` 结尾一直写着「Git Data API 推送不产生 push 事件，CI 与 Pages 都不会自动跑，必须补 `gh workflow run` 与 `POST /pages/builds`」。这句话是 v1.24.x 那会儿的事实，本轮实测已不成立：
+
+- 推送 `4c701d2` 后，`gh run list` 里同一 sha 同时出现 `data-check / push`（46241265113，success）与我手动 `workflow_dispatch` 的一条（46241285126，已取消）；
+- 再往前一个提交 `06e9124` 也是同样两条 `data-check`（push + dispatch）并存；
+- `pages-build-deployment` 对这两个 sha 各有一条 `event=dynamic` 的构建，均 success —— 手动 `POST /pages/builds` 同样是重复触发。
+
+也就是说，按旧提示操作会让每次发布白跑一套 CI、多建一次 Pages。脚本结尾因此改成「先看该 sha 有没有自动 run，有就等它，确实没有才补 dispatch/builds」，并打印出该看哪条命令；`gh run list --limit 3 --json databaseId,event,headSha` 足够判断。本次没有改推送逻辑本身，只改提示措辞。
+
+HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收全绿」，与实测一致，不用改；只有自动化 prompt 文案里那句「（Git Data API 推送不产生 push 事件）」是旧的，本轮按「不动工作区外文件」没有去改，留给用户决定。
+
+验证：`node --check scripts/gh-push.mjs` 通过；本次推送后只等自动 run，不再手动 dispatch。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
