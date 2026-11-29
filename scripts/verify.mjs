@@ -4519,6 +4519,74 @@ async function main() {
       syncOk.afterDisconnectHidden === true,
       JSON.stringify(syncOk));
 
+    // ---- 批量移出与撤销（§9.107 A 组补测）----
+    // 批量操作一次改多条记录，是全站影响面最大的入口，却一条断言都没有：
+    // 撤销若漏字段（r/rv/nt）、或没销墓碑，用户点了「撤销」书回来了、书评没了。
+    const bulkRemoveUndo = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const MINE = 'yuc_ln_mine_v1';
+      const DEL = 'yuc_ln_deleted_v1';
+      const out = {};
+      location.hash = 'tab=mine';
+      await wake(500);
+      // 进批量模式，按网格里**实际渲染出来**的卡片取 id 逐个点选择框
+      document.getElementById('bulkBtn').click();
+      await wake(400);
+      const ids = [...document.querySelectorAll('.card')].slice(0, 2).map((c) => c.dataset.id);
+      out.ids = ids;
+      if (ids.length < 2) { out.enough = false; location.hash = ''; return out; }
+      out.enough = true;
+      const before = JSON.parse(localStorage.getItem(MINE) || '{}');
+      out.snapshot = ids.map((id) => before[id]);
+      for (const sid of ids) {
+        const box = document.querySelector('.card[data-id="' + sid + '"] .selbox');
+        if (box) box.click();
+        await wake(300);
+      }
+      out.selected = (document.getElementById('bulkCount').textContent || '').trim();
+      out.barShown = document.getElementById('bulkBar').hidden === false;
+      const btn = document.querySelector('#bulkBar [data-bulk="remove"]');
+      out.hasRemove = !!btn;
+      if (!btn) return out;
+      btn.click();
+      await wake(600);
+      const after = JSON.parse(localStorage.getItem(MINE) || '{}');
+      const del = JSON.parse(localStorage.getItem(DEL) || '{}');
+      out.removedAll = ids.every((id) => !after[id]);
+      out.tombstoned = ids.every((id) => !!del[id]);
+      out.toast = (document.getElementById('toast').textContent || '').trim();
+      const undo = document.getElementById('toastAct');
+      out.hasUndo = !!undo;
+      if (!undo) return out;
+      undo.click();
+      await wake(700);
+      const restored = JSON.parse(localStorage.getItem(MINE) || '{}');
+      const delAfter = JSON.parse(localStorage.getItem(DEL) || '{}');
+      out.restoredFields = ids.map((id, i) => {
+        const a = JSON.stringify(restored[id] || {});
+        const b = JSON.stringify(out.snapshot[i] || {});
+        return a === b;
+      });
+      out.tombstoneCleared = ids.every((id) => !delAfter[id]);
+      // 退出批量模式，并把标签页与搜索恢复成后续用例期望的起点（tab=all、无关键词）
+      if (document.getElementById('bulkBtn').classList.contains('on')) document.getElementById('bulkBtn').click();
+      await wake(300);
+      location.hash = 'tab=all';
+      await wake(400);
+      const se = document.getElementById('search');
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(400);
+      return out;
+    })()`);
+    check('批量移出后撤销能逐字段恢复，并销掉墓碑',
+      bulkRemoveUndo.enough !== false && bulkRemoveUndo.hasRemove === true &&
+      /已移出 2 本/.test(bulkRemoveUndo.toast || '') &&
+      bulkRemoveUndo.removedAll === true && bulkRemoveUndo.tombstoned === true &&
+      bulkRemoveUndo.hasUndo === true && bulkRemoveUndo.restoredFields.every(Boolean) === true &&
+      bulkRemoveUndo.tombstoneCleared === true,
+      JSON.stringify(bulkRemoveUndo));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
