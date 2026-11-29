@@ -246,13 +246,24 @@ async function main() {
       return res;
     };
 
+    // 等卡片出现（轮询，不是固定 sleep），返回最后一次读到的数量。
+    //
+    // 这个模式原先在文件里写了五份，参数各写各的（60×150、80×250、40×100…），
+    // 改一处忘一处就会重新引入 §9.68 那类时序失败。统一在这里：断言仍然要求
+    // 「必须 > 0」，超时只是把实际数量交给断言打印，不靠放宽断言掩盖问题。
+    const waitForCards = async ({ tries = 80, interval = 150 } = {}) => {
+      let n = 0;
+      for (let i = 0; i < tries; i += 1) {
+        n = await cdp.evaluate("document.querySelectorAll('.card').length").catch(() => 0);
+        if (n > 0) return n;
+        await sleep(interval);
+      }
+      return n;
+    };
+
     const reload = async () => {
       await cdp.send('Page.reload', { ignoreCache: true });
-      for (let i = 0; i < 60; i += 1) {
-        const n = await cdp.evaluate("document.querySelectorAll('.card').length").catch(() => 0);
-        if (n > 0) return;
-        await sleep(150);
-      }
+      await waitForCards({ tries: 60, interval: 150 });
     };
 
     // 等某条目的作者字段真正到位，返回是否等到。
@@ -332,12 +343,7 @@ async function main() {
       cdp.evaluate(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
 
     // 等待首屏渲染
-    let cards = 0;
-    for (let i = 0; i < 80; i += 1) {
-      cards = await cdp.evaluate("document.querySelectorAll('.card').length").catch(() => 0);
-      if (cards > 0) break;
-      await sleep(250);
-    }
+    const cards = await waitForCards({ tries: 80, interval: 250 });
 
     // ---- 基础与数据 ----
     check('页面渲染出书目卡片', cards > 0, `${cards} 张`);
@@ -2570,12 +2576,7 @@ async function main() {
     await click('#resetFilters');
     // 重置后是异步渲染 + 空闲补齐：固定 250ms 在机器负载高时会读到 0 张卡
     // （2026-11-28 实测偶发一次）。改为等卡片真正出现，最多 4s；断言仍是「必须有卡」。
-    let resetCards = 0;
-    for (let i = 0; i < 40; i += 1) {
-      resetCards = await cdp.evaluate(`(() => document.querySelectorAll('.card').length)()`);
-      if (resetCards > 0) break;
-      await sleep(100);
-    }
+    const resetCards = await waitForCards({ tries: 40, interval: 100 });
     check('清除筛选后恢复列表', resetCards > 0, `cards=${resetCards}`);
 
     // ---- 搜索联想 ----
@@ -3191,10 +3192,7 @@ async function main() {
     // 还原阅读记录，避免影响后续移动端用例
     await cdp.evaluate(`localStorage.setItem('yuc_ln_mine_v1', ${JSON.stringify(mineBeforeSeries)})`);
     await cdp.send('Page.reload', { ignoreCache: true });
-    for (let i = 0; i < 80; i += 1) {
-      if ((await cdp.evaluate("document.querySelectorAll('.card').length").catch(() => 0)) > 0) break;
-      await sleep(150);
-    }
+    await waitForCards({ tries: 80, interval: 150 });
     await cdp.evaluate(`(() => { location.hash = ''; })()`);
     await sleep(200);
 
@@ -3372,10 +3370,7 @@ async function main() {
     })()`);
     await sleep(400);
     await cdp.send('Page.reload', { ignoreCache: true });
-    for (let i = 0; i < 80; i += 1) {
-      if ((await cdp.evaluate("document.querySelectorAll('.card').length").catch(() => 0)) > 0) break;
-      await sleep(150);
-    }
+    await waitForCards({ tries: 80, interval: 150 });
     const metaReload = await cdp.evaluate(`(() => {
       const x = (window.LN_DATA || []).find((v) => String(v.i) === ${JSON.stringify(editPick.id)});
       return { au: x ? x.au || '' : '', al: x && x.al ? x.al : [], mo: !!(x && x.mo) };
