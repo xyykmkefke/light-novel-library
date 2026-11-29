@@ -109,6 +109,24 @@ for (const file of runtimeRefs) {
   if (isExcluded(file)) problems.push(`页面/SW 引用的文件被排除：${file}`);
 }
 
+// 文档结构：同一节只能出现一次。2026-11-30 实际出现过 HANDOVER 整份文档被复制一遍
+// （且被复制的 §9.83 截断在行中间）；文档不进部署、所有验收都不读它，于是静默存活了 5 个版本。
+try {
+  const handover = await readFile(path.join(ROOT, 'HANDOVER.md'), 'utf8');
+  if ((handover.match(/^# /gm) || []).length !== 1) {
+    problems.push('HANDOVER.md 顶层标题不唯一（疑似整份文档被重复粘贴）');
+  }
+  const seenSection = new Set();
+  for (const line of handover.split('\n')) {
+    const m = line.match(/^## (9\.\d+) /);
+    if (!m) continue;
+    if (seenSection.has(m[1])) problems.push(`HANDOVER.md 章节 ${m[1]} 重复`);
+    else seenSection.add(m[1]);
+  }
+  const readme = await readFile(path.join(ROOT, 'README.md'), 'utf8');
+  if ((readme.match(/^# /gm) || []).length !== 1) problems.push('README.md 顶层标题不唯一');
+} catch { /* 文档缺失不影响部署，跳过 */ }
+
 if (problems.length) {
   console.error('部署边界校验失败：');
   for (const p of problems) console.error(`  - ${p}`);

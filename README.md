@@ -1,6 +1,6 @@
 # 轻小说库 · 阅读记录
 
-本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5388 条核心数据，另从系列关联补入 7983 卷懒加载卷包，合计 13371 条；其中 891 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3700 个单册 ISBN、1053 个系列首卷 ISBN、4197 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
+本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5388 条核心数据，另从系列关联补入 7983 卷懒加载卷包，合计 13371 条；其中 897 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3700 个单册 ISBN、1053 个系列首卷 ISBN、4200 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
 状态：**v1.27.0 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 27 项）
 
@@ -224,6 +224,8 @@ npm run fill-counts   # 用 RanobeDB 目录离线匹配补缺失册数与首发�
 npm run enrich-volumes # 逐卷查 Bangumi 详情补卷包发售日与封面（可中断续跑，约 7700 次请求）
 npm run fill-cn       # 回查缺失中文名（RanobeDB 繁中标题 + Bangumi 同名条目，试点用 --limit）
 npm run enrich-ndl    # 用 NDL Search 补 ISBN / 文库名（需本机代理，--proxy= 可清空）
+npm run enrich-ndl -- --mode=dates # 用 NDL ISBN 反查补核心缺失发售日（写入 data/ndl-date-fills.json）
+npm run audit-cn     # 中文名缺口分层诊断（离线，读搜索结果缓存，不联网）
 npm run find-isbn     # 用 RanobeDB 补单册 / 系列首卷 ISBN（每 20 条写回，可中断续跑）
 npm run fill-volumes  # 用 RanobeDB 补现有系列缺失卷（可重复运行，增量生成）
 npm run build-rn      # 生成 RanobeDB 扩展书目（≥2 卷，默认隐藏）
