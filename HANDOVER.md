@@ -3075,6 +3075,17 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 **待办（发 v1.27.7 时做）**：验收项数 292 → **293**，SW 换下一个版本号；上次发布 05:42，2 小时窗口 07:42 之后才开。
 
+## 9.130 跨站契约清单（2026-11-30，文档整理，不升版本）
+
+四站（番剧 / 轻小说 / galgame / 赛博鸡蛋）同源部署在 `xyykmkefke.github.io` 下，共享存储与缓存命名空间。这些约定原先散落在各站自己的 §9.x 与巡检结论里，改一处容易漏另一处，这里收成一份：
+
+1. **Service Worker 缓存名前缀**：本站 `yuc-ln-shell-vN`；`activate` 里**只允许清 `yuc-ln-` 前缀**的旧缓存（别的站是 `yuc-anime-` / `yuc-gl-` / `cyber-egg-`）。行为断言见 §9.129，源码正则见 §9.x；两者都要保留——正则在改代码时立刻报，行为断言防「正则对但逻辑错」。
+2. **localStorage 键前缀**：本站全部 `yuc_ln_`（`_mine_v1` / `_prefs_v1` / `_hist_v1` / `_views_v1` / `_draft_v1` / `_goal_v1` / `_settings_v1` / `_gist_v1` / `_backup_v1` / `_dirty_v1` / `_backup_warn_v1` / `_deleted_v1` / `_days_v1` / `_synclog_v1` / `_meta_v1`）。新增键必须带前缀，`check-deploy` 的同源隔离断言会读。
+3. **Gist 文件名**：`yuc-light-novel-list.json`；三站各用各的文件名，不能复用。
+4. **SW 版本纪律**：`index.html` 是预缓存壳，改它必须换 `yuc-ln-shell-vN`；只改脚本 / 文档 / CI 不换（§10.1 第 2 条）。
+5. **Pages 只发布运行时文件**：`_config.yml` 排除 22 项；运行时的 17 个文件（10 个数据包）不能被误排除——计数由 `check-docs` 直接跑 `check-deploy` 对账（§9.104）。
+6. **发布与推送**：五处版本 + SW 名 + 远端 annotated tag；`gh-push` 用 Git Data API，推送后**先 `gh run list` 看有没有自动 `push` 的 CI 与 `dynamic` 的 Pages 构建**，有就等、不重复 dispatch（§9.102）。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
