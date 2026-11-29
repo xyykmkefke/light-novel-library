@@ -4712,6 +4712,7 @@
 
   // ---- 改动计数：累计到阈值后主动提醒备份 ----
   var DIRTY_WARN = 5;
+  var dirtyToastTimer = 0;
 
   function dirtyCount() {
     if (!canStore) return 0;
@@ -4739,7 +4740,12 @@
       if (localStorage.getItem(WARN_KEY) === today) return;
       localStorage.setItem(WARN_KEY, today);
     } catch (e) { /* 忽略存储失败 */ }
-    toast('已有 ' + n + ' 处改动，建议导出一次备份');
+    // 直接弹会被「动作自己的成功提示」立刻覆盖（保存书评：先提醒、再弹「书评已保存」，
+    // 用户只看到后者，提醒等于没弹）。延后一拍再弹，并保证同一时间只有一个待弹提醒。
+    clearTimeout(dirtyToastTimer);
+    dirtyToastTimer = setTimeout(function () {
+      toast('已有 ' + n + ' 处改动，建议导出一次备份');
+    }, 1200);
   }
 
   // ---- URL hash 状态：刷新、分享后都能还原筛选条件 ----
