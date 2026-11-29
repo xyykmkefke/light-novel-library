@@ -2634,6 +2634,18 @@ v1.26.1 那次改文档时，HANDOVER 从头部到 §9.82 整份被复制了一�
 
 反向验证：把 README 的 rest 写成 739，`check-docs` 报「README 包体积 rest：应为 740 KB」；还原后通过。
 
+## 9.97 运行时文件与 SW 预缓存必须一一分类（2026-11-30，内部质量，不升版本）
+
+check-deploy 一直只校验「运行时文件存在、没被排除、页面/SW 引用了它」，没有校验 **SW 的 SHELL 是否覆盖了该预缓存的文件**。后果是：新增一个运行时文件（比如换一个图标或加一个必需依赖）却忘了加进 SHELL，线上首次离线打开就会缺它，而四项 CI 全绿。
+
+新增分类校验：
+
+- 明确的按需分片集合 LAZY_RUNTIME（rest / volumes / rn / au / pyf / rpy）**不得**出现在 SHELL；
+- 其余运行时文件（index.html、manifest、图标、vendor、lite / extra / ch）**必须**出现在 SHELL（sw.js 自身除外）；
+- 反向：SHELL 里不允许出现非运行时路径，避免预缓存了已被排除的文件。
+
+反向验证两条：把 ./data/light-novels-ch.js 从 SHELL 删掉 → FAIL「运行时文件未进 SW 预缓存：data/light-novels-ch.js」；把 ./data/light-novels-rn.js 加进 SHELL → FAIL「按需加载的分片不应进预缓存：data/light-novels-rn.js」；两次都还原后通过。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
