@@ -1,6 +1,7 @@
 node_modules/
 data/build/
 *.log
+.loop/
 .DS_Store
 Thumbs.db
 .automation/
