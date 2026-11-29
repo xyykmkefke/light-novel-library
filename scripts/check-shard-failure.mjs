@@ -181,6 +181,25 @@ async function main() {
       JSON.stringify(extraFail.text.slice(0, 44)));
     check('extra 失败时提供重试入口', extraFail.retry === true);
 
+    // ---- 字段包失败时点导出不能自我点击卡死（§9.107 C1）----
+    // 旧实现是 `if (!extraLoaded) loadExtra().then(() => btn.click())`，而失败态下
+    // loadExtra() 返回的是已 resolve 的 promise 且不置 extraLoaded —— .then 立刻执行、
+    // 再点同一个按钮、又是已 resolve，微任务自旋占满主线程，标签页卡死。
+    // 判据用「点完之后脚本还能不能跑」：卡死时下面的 evaluate 不返回，这里用 3s
+    // 超时把它变成一条普通失败，而不是把整轮挂住。
+    const spinProbe = await Promise.race([
+      c.evaluate(`(() => { document.getElementById('exportCsv').click(); return 'clicked'; })()`),
+      sleep(3000).then(() => null),
+    ]);
+    const afterClick = spinProbe ? await Promise.race([
+      c.evaluate(`(() => (document.getElementById('toast').textContent || '').trim())()`),
+      sleep(3000).then(() => null),
+    ]) : null;
+    check('字段包失败时点导出不卡死，并说明字段缺失',
+      spinProbe === 'clicked' && typeof afterClick === 'string' && /字段未加载/.test(afterClick),
+      `click=${spinProbe} toast=${String(afterClick).slice(0, 48)}`);
+    // 注意：这里不能关详情弹窗 —— 下面「extra 重试」点的 [data-retry-extra] 就在弹窗里。
+
     // ---- extra 重试成功 ----
     fault.extraFail = 0;
     await c.evaluate(`(() => { const b = document.querySelector('[data-retry-extra]'); if (b) b.click(); })()`);
