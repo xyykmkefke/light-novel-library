@@ -3,12 +3,12 @@
 // 退出码 0 表示全部通过，1 表示存在失败项
 
 import http from 'node:http';
-import net from 'node:net';
 import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import { launchBrowser, listenWithFallback, pickFreePort } from './lib/browser.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PKG_VERSION = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -96,39 +96,8 @@ function startServer() {
   return server;
 }
 
-// 找一个能监听的端口：默认用 BASE_PORT，被占用就向后顺延几个。
+// 静态服务与 CDP 端口的顺延逻辑在 scripts/lib/browser.mjs（四个验收脚本共用一份）。
 // 端口进不了页面（页面走相对路径），换端口不影响任何断言。
-async function listenWithFallback(server) {
-  for (let i = 0; i < 12; i += 1) {
-    const port = BASE_PORT + i;
-    const ok = await new Promise((resolve) => {
-      const onErr = (e) => { server.removeListener('listening', onOk); resolve(e.code !== 'EADDRINUSE'); };
-      const onOk = () => { server.removeListener('error', onErr); resolve(true); };
-      server.once('error', onErr);
-      server.once('listening', onOk);
-      server.listen(port, '127.0.0.1');
-    });
-    if (ok && server.listening) { PORT = port; return port; }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`端口 ${BASE_PORT}~${BASE_PORT + 11} 都被占用，无法启动静态服务`);
-}
-
-// CDP 端口同理：浏览器绑定失败时只会静默退出，表现为「无法连接到浏览器调试端口」，
-// 与真正的浏览器崩溃难以区分。先探一个闲置端口再用。
-async function pickFreePort(base) {
-  for (let i = 0; i < 12; i += 1) {
-    const port = base + i;
-    const free = await new Promise((resolve) => {
-      const probe = net.createServer();
-      probe.once('error', () => resolve(false));
-      probe.once('listening', () => probe.close(() => resolve(true)));
-      probe.listen(port, '127.0.0.1');
-    });
-    if (free) return port;
-  }
-  throw new Error(`CDP 端口 ${base}~${base + 11} 都被占用`);
-}
 
 async function getDebugPage() {
   for (let i = 0; i < 60; i += 1) {
@@ -235,7 +204,7 @@ async function main() {
   await mkdir(SHOT_DIR, { recursive: true });
 
   const server = await startServer();
-  const port = await listenWithFallback(server);
+  const port = await listenWithFallback(server, BASE_PORT, (p) => { PORT = p; });
   if (port !== BASE_PORT) console.log(`提示：端口 ${BASE_PORT} 被占用，改用 ${port}`);
   CDP_PORT = await pickFreePort(BASE_CDP_PORT);
   if (CDP_PORT !== BASE_CDP_PORT) console.log(`提示：CDP 端口 ${BASE_CDP_PORT} 被占用，改用 ${CDP_PORT}`);
@@ -243,28 +212,13 @@ async function main() {
   let ws = null;
 
   try {
-    child = spawn(
-      browser,
-      [
-        '--headless=new',
-        '--disable-gpu',
-        '--hide-scrollbars',
-        '--no-first-run',
-        // 扩展必须禁用：即便用全新 profile，Windows 上的 Edge 仍会加载内置组件扩展，
-        // 它们注入的 content script 会抛「listener indicated an asynchronous response …
-        // message channel closed」，被「无 JS 异常」误判成页面缺陷。
-        // 实测 2026-11-27：未加参数时该断言报 3 条此错误，加了即通过。
-        // 番剧（../番剧/scripts/verify.mjs）与 galgame 两份脚本都踩过同一个坑。
-        '--disable-extensions',
-        '--disable-component-extensions-with-background-pages',
-        ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
-        `--remote-debugging-port=${CDP_PORT}`,
-        `--user-data-dir=${profileDir}`,
-        '--window-size=1440,1100',
-        `http://127.0.0.1:${PORT}/`,
-      ],
-      { stdio: 'ignore' },
-    );
+    // 启动参数（含 --disable-extensions 与 Linux 容器参数）在 scripts/lib/browser.mjs，
+    // 四个验收脚本共用一份，避免再出现「某个脚本漏了某个参数」的漂移。
+    child = launchBrowser(browser, {
+      cdpPort: CDP_PORT,
+      profile: profileDir,
+      url: `http://127.0.0.1:${PORT}/`,
+    });
 
     const page = await getDebugPage();
     ws = new WebSocket(page.webSocketDebuggerUrl);
