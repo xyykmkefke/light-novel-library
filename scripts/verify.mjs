@@ -4996,6 +4996,68 @@ async function main() {
       histProbe.prefs?.t === histProbe.themeAfter && themeReload === histProbe.themeAfter,
       JSON.stringify({ hist: histProbe, themeReload }));
 
+    // ---- 卡片卷数 +/− 与年度目标清除（§9.107 B 组剩余两条）----
+    const volGoal = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const MINE = 'yuc_ln_mine_v1';
+      const GOAL = 'yuc_ln_goal_v1';
+      const out = {};
+      location.hash = 'tab=mine';
+      await wake(500);
+      const mine = JSON.parse(localStorage.getItem(MINE) || '{}');
+      // 找一张带卷数控件的卡片（有总卷数才渲染 +/−）
+      // 必须挑「还能 +1」的卡片：有的条目 vol 已经 ≥ 总卷数（读到最后一卷或导入数据），
+      // 那样的 + 是 disabled、− 会被夹到总卷数，断言会误判成功能坏了
+      const card = [...document.querySelectorAll('.card')].find((c) => {
+        const plus = c.querySelector('[data-act="volplus"]');
+        return plus && plus.disabled !== true;
+      });
+      out.hasCard = !!card;
+      if (card) {
+        const id = card.dataset.id;
+        out.id = id;
+        out.before = (mine[id] || {}).vol || 0;
+        const total = Number((window.LN_DATA || []).find((v) => String(v.i) === id)?.v) || 0;
+        out.total = total;
+        const plusBtn = card.querySelector('[data-act="volplus"]');
+        out.plusDisabled = plusBtn.disabled === true;
+        plusBtn.click();
+        await wake(600);
+        out.afterPlus = (JSON.parse(localStorage.getItem(MINE) || '{}')[id] || {}).vol;
+        const card2 = document.querySelector('.card[data-id="' + id + '"]');
+        const minus = card2 && card2.querySelector('[data-act="volminus"]');
+        out.hasMinus = !!minus;
+        if (minus) minus.click();
+        await wake(400);
+        out.afterMinus = (JSON.parse(localStorage.getItem(MINE) || '{}')[id] || {}).vol;
+      }
+      // 年度目标：设 12 后再清成 0
+      document.querySelector('.tab[data-tab="stats"]').click();
+      await wake(500);
+      const setGoal = async (v) => {
+        const inp = document.getElementById('goalInput');
+        inp.value = String(v);
+        document.querySelector('#statsPanel [data-stats="goal"]').click();
+        await wake(300);
+        return (JSON.parse(localStorage.getItem(GOAL) || '{}').target) || 0;
+      };
+      out.goalSet = await setGoal(12);
+      document.getElementById('toast').textContent = '';
+      out.goalCleared = await setGoal(0);
+      out.clearToast = (document.getElementById('toast').textContent || '').trim();
+      out.statsHasGoalText = /年目标/.test(document.getElementById('statsPanel').textContent || '');
+      location.hash = 'tab=all';
+      await wake(400);
+      return out;
+    })()`);
+    check('卡片卷数 +/− 生效，年度目标可清零',
+      volGoal.hasCard === true && volGoal.hasMinus === true &&
+      volGoal.afterPlus === (Number(volGoal.before) || 0) + 1 &&
+      volGoal.afterMinus === (Number(volGoal.before) || 0) &&
+      volGoal.goalSet === 12 && volGoal.goalCleared === 0 &&
+      /已清除年度目标/.test(volGoal.clearToast || ''),
+      JSON.stringify(volGoal));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
