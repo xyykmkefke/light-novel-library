@@ -8,10 +8,13 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
+import net from 'node:net';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const PORT = 8801;
-const CDP_PORT = 9351;
+const BASE_PORT = 8801;
+const BASE_CDP_PORT = 9351;
+let PORT = BASE_PORT;
+let CDP_PORT = BASE_CDP_PORT;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const BROWSERS = [
@@ -76,7 +79,40 @@ function startServer() {
       res.end(body);
     } catch { res.writeHead(404).end('nf'); }
   });
-  return new Promise((r) => server.listen(PORT, '127.0.0.1', () => r(server)));
+  return server;
+}
+
+
+// 端口被占用时顺延：残留浏览器/服务会让 listen 直接 EADDRINUSE，
+// 不兜底时脚本会卡在等 listening 的 Promise 上，看起来像「浏览器起不来」
+async function listenWithFallback(server) {
+  for (let i = 0; i < 12; i += 1) {
+    const port = BASE_PORT + i;
+    const ok = await new Promise((resolve) => {
+      const onErr = (e) => { server.removeListener('listening', onOk); resolve(e.code !== 'EADDRINUSE'); };
+      const onOk = () => { server.removeListener('error', onErr); resolve(true); };
+      server.once('error', onErr);
+      server.once('listening', onOk);
+      server.listen(port, '127.0.0.1');
+    });
+    if (ok && server.listening) { PORT = port; return port; }
+    await sleep(200);
+  }
+  throw new Error(`端口 ${BASE_PORT}~${BASE_PORT + 11} 都被占用`);
+}
+
+async function pickFreePort(base) {
+  for (let i = 0; i < 12; i += 1) {
+    const port = base + i;
+    const free = await new Promise((resolve) => {
+      const probe = net.createServer();
+      probe.once('error', () => resolve(false));
+      probe.once('listening', () => probe.close(() => resolve(true)));
+      probe.listen(port, '127.0.0.1');
+    });
+    if (free) return port;
+  }
+  throw new Error(`CDP 端口 ${base}~${base + 11} 都被占用`);
 }
 
 async function getPage() {
@@ -133,7 +169,9 @@ async function waitFor(c, expr, { tries = 40, interval = 150, label = '' } = {})
 async function main() {
   const browser = BROWSERS.find((p) => existsSync(p));
   if (!browser) throw new Error('未找到 Edge/Chrome');
-  const server = await startServer();
+  const server = startServer();
+  await listenWithFallback(server);
+  CDP_PORT = await pickFreePort(BASE_CDP_PORT);
   const profile = path.join(os.tmpdir(), 'ln-shard-fail-' + Date.now());
   let child, ws;
   try {
