@@ -2352,6 +2352,57 @@ async function main() {
     await cdp.evaluate(`(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))()`);
     await sleep(200);
 
+    // ---- 命令面板的「清除全部筛选」必须真的清全部（§9.107 C4）----
+    // 它以前自己抄了一份字段清单，漏了 year / line / fmt / ownedOnly / includeNovel，
+    // 于是「清除全部筛选」执行完年份与书系还在，结果数一个都不变。
+    const paletteReset = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      const yearPill = [...document.querySelectorAll('#years [data-year]')]
+        .find((b) => b.dataset.year !== 'all');
+      if (!yearPill) return out;
+      yearPill.click();
+      await wake(300);
+      const sel = document.getElementById('lineFilter');
+      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
+      if (sel.options.length < 2) return out;
+      sel.value = sel.options[1].value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(400);
+      out.before = {
+        year: (document.querySelector('#years .pill.active') || {}).dataset?.year,
+        line: sel.value,
+        hash: location.hash,
+      };
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      await wake(250);
+      const input = document.getElementById('paletteInput');
+      input.value = '清除';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(250);
+      const item = [...document.querySelectorAll('.palette-item')]
+        .find((b) => /清除全部筛选/.test(b.textContent));
+      out.found = !!item;
+      if (item) item.click();
+      await wake(600);
+      out.after = {
+        year: (document.querySelector('#years .pill.active') || {}).dataset?.year,
+        line: document.getElementById('lineFilter').value,
+        hash: location.hash,
+        toast: (document.getElementById('toast').textContent || '').trim(),
+      };
+      return out;
+    })()`);
+    check('命令面板「清除全部筛选」连年份与书系一起清',
+      paletteReset.before?.year && paletteReset.before?.year !== 'all' &&
+      paletteReset.before?.line && paletteReset.before?.line !== 'all' &&
+      paletteReset.found === true &&
+      paletteReset.after?.year === 'all' && paletteReset.after?.line === 'all' &&
+      // 只查 ln 是否消失：writeHash 始终会写 y=all，用「y 必须等于 all」来判
+      !/[#&]ln=/.test(paletteReset.after?.hash || ''),
+      JSON.stringify(paletteReset));
+
     // ---- 设置与主题 ----
     await cdp.evaluate(`(() => document.querySelector('[data-more="settings"]').click())()`);
     await sleep(200);
@@ -2641,11 +2692,31 @@ async function main() {
     check('无结果时展示空状态',
       (await cdp.evaluate(`(() => !document.getElementById('empty').hidden)()`)) === true);
     check('空状态提供放宽条件', (await count('#empty .btn')) > 0);
+    // 查询词以拉丁字母开头时，空状态会先进「正在加载拼音/罗马字索引」分支，
+    // 那里本来就没有「清除筛选条件」按钮（等索引到位才重渲染成放宽条件）。所以
+    // 这里必须等按钮真的出现再点，而不是假设它立刻在 DOM 里。上限给到 15s：
+    // 机器忙时索引包落地会超过 6s（本轮实测两次之间就是「过」与「不过」的差别）。
+    let hasReset = false;
+    for (let i = 0; i < 100; i += 1) {
+      if (await cdp.evaluate(`(() => !!document.querySelector('#resetFilters'))()`)) { hasReset = true; break; }
+      await sleep(150);
+    }
     await click('#resetFilters');
     // 重置后是异步渲染 + 空闲补齐：固定 250ms 在机器负载高时会读到 0 张卡
     // （2026-11-28 实测偶发一次）。改为等卡片真正出现，最多 4s；断言仍是「必须有卡」。
     const resetCards = await waitForCards({ tries: 40, interval: 100 });
-    check('清除筛选后恢复列表', resetCards > 0, `cards=${resetCards}`);
+    const resetDiag = await cdp.evaluate(`(() => ({
+      tab: (document.querySelector('.tab.active') || {}).dataset && document.querySelector('.tab.active').dataset.tab,
+      q: document.getElementById('search').value,
+      hash: location.hash,
+      resultCount: document.getElementById('resultCount').textContent,
+      emptyHidden: document.getElementById('empty').hidden,
+      emptyText: (document.getElementById('empty').textContent || '').trim().slice(0, 60),
+      cards: document.querySelectorAll('.card').length,
+      fullReady: window.__FULL_DATA_READY === true,
+    }))()`);
+    check('清除筛选后恢复列表', hasReset === true && resetCards > 0,
+      `resetBtn=${hasReset} cards=${resetCards} ${JSON.stringify(resetDiag)}`);
 
     // ---- 搜索联想 ----
     const sugTitle = await cdp.evaluate(`(() => {
