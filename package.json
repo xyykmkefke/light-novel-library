@@ -28,7 +28,8 @@
     "fill-cn": "node scripts/fill-bgm-cn.mjs",
     "enrich-ndl": "node scripts/enrich-ndl.mjs",
     "check-shards": "node scripts/check-shard-failure.mjs",
-    "audit-cn": "node scripts/audit-cn-coverage.mjs"
+    "audit-cn": "node scripts/audit-cn-coverage.mjs",
+    "measure-first-screen": "node scripts/measure-first-screen.mjs"
   },
   "devDependencies": {
     "opencc-js": "^1.4.2",
