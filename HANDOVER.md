@@ -1,7 +1,7 @@
 # 轻小说库 · 落实与交接
 
 - 文档日期：2026-11-23
-- 当前状态：**v1.27.3 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 285/285 + 全量搜索审计 17/17 + 分片失败回归 28/28）
+- 当前状态：**v1.27.4 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 288/288 + 全量搜索审计 17/17 + 分片失败回归 28/28）
 - 项目线上：<https://xyykmkefke.github.io/light-novel-library/>
 - 本次会话日志：`reports/session-log-2026-11-23.md`
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
@@ -167,7 +167,7 @@ UI 对应：筛选栏提供「隐藏系列子卷」开关，默认开启；关�
 | 打卡日期 | `yuc_ln_days_v1` |
 | 同步日志 | `yuc_ln_synclog_v1` |
 | 本地纠错 / 别名 | `yuc_ln_meta_v1` |
-| SW 缓存 | `yuc-ln-shell-v85` |
+| SW 缓存 | `yuc-ln-shell-v86` |
 | Gist 文件名 | `yuc-light-novel-list.json` |
 | Gist payload app | `yuc-light-novel-list` |
 
@@ -2971,6 +2971,25 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 **待办（发 v1.27.4 时做）**：验收项数 285 → **287**，SW 换下一个版本号；上次发布 23:42，2 小时窗口 01:42 之后才开。
 
+## 9.120 「清除筛选」第三个入口也收敛到 resetAllFilters（2026-11-30，缺陷修复，待合并发布）
+
+补视图套用/删除覆盖时顺带发现：`#clearFiltersBtn`（筛选栏右侧那个常驻「清除筛选 · N」）**自己抄了第三份重置清单**，漏了 `year` 与 `sort` —— 而这两项都计入「筛选 · N」。于是按钮上写着「清除筛选 · 2」，点完还剩一个条件（本次实测：点了之后年份仍停在 2026）。
+
+这已经是同一份清单被抄的第三遍（空状态按钮、命令面板、常驻按钮），C4 修的是第二份。现在三个入口都调 `resetAllFilters()`，原来的 `renderHist()` 与 toast 保留。
+
+验证：verify **288/288**（新增的视图用例里「清掉筛选」这一步本身就是这条缺陷的复现路径）。
+
+## 9.121 v1.27.4：筛选口径三处对齐（2026-11-30，缺陷修复，升版本 + SW v86）
+
+两条一起发（都是「同一份条件清单被抄多份」造成的漂移）：
+
+1. **筛选 chips 与「筛选 · N」不一致**（§9.119）：书系算进计数却没有 chip、年份有 chip 却不计数 → 补书系 chip 与 `clearChip` 分支，`year` 计入 `filterCount`；
+2. **常驻「清除筛选」按钮漏清年份与排序**（§9.120）：它是第三份自抄清单，按钮写「清除筛选 · 2」点完还剩一个条件 → 三个入口统一调 `resetAllFilters()`。
+
+验收项数 285 → **288**（本轮补了长按菜单、chips、视图套用/删除 三条），四处当前口径已同步。
+
+验收：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时文件 / 10 数据包、check-shards 28/28、audit-search 17/17、verify 288/288、check-docs（v1.27.4、`yuc-ln-shell-v86`）。五处版本 1.27.3 → **1.27.4**，SW `yuc-ln-shell-v85` → **v86**。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
@@ -3027,7 +3046,7 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 285/285、`check-shards` 28/28、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 288/288、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
@@ -3037,6 +3056,6 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 ## 11. 交接提示词
 
-> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.3 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（285 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
+> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.4 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（288 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
 >
 > **子代理授权**：任务中可以分派适量子代理以加快进度，不必再问（可独立并行的调研、代码审计、多文件排查、批量验证、独立模块实现）。数量 **2–3 个**为宜，不为凑数硬拆；**禁止多个子代理同时修改同一文件**（会互相覆盖），同一文件的改动由主线串行完成。分工上子代理只做「读取 / 分析 / 出结论」或各自负责互不重叠的文件，主线负责整合、验证、提交与最终汇报。交给子代理的提示必须自包含（目标、已知事实、已排除项、具体文件路径或行号、验收标准），不要写「根据你的发现去修复」这类放权式指令。子代理产出只回到主线，**必须核验真实文件改动后**才对用户汇报。完整准则见工作区 `../.workbuddy/memory/MEMORY.md`。

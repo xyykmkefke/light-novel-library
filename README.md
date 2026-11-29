@@ -2,7 +2,9 @@
 
 本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5388 条核心数据，另从系列关联补入 7983 卷懒加载卷包，合计 13371 条；其中 897 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3700 个单册 ISBN、1053 个系列首卷 ISBN、4200 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
-状态：**v1.27.3 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 285 项 + 全量搜索审计 17 项 + 分片失败回归 28 项）
+状态：**v1.27.4 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 288 项 + 全量搜索审计 17 项 + 分片失败回归 28 项）
+
+v1.27.4：筛选条件与操作入口的口径对齐——筛选 chips 补上书系（此前算进「筛选 · N」却没有可点掉的 chip）、年份计入计数，常驻「清除筛选」按钮不再自己抄第三份清单（漏了年份与排序，导致「清除筛选 · 2」点完还剩一个条件）。
 
 v1.27.3：批量「移出我的阅读」后点「撤销」，评分/短评/笔记会永久丢失——撤销靠快照重建，而移出分支的快照只存了 8 个批量字段；改为整条复制，并补一条逐字段比对断言。
 
@@ -259,7 +261,7 @@ npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条�
 
 ## 本地存储
 
-同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v85`。
+同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v86`。
 
 ## 搜索支持的写法
 

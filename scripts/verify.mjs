@@ -4726,6 +4726,94 @@ async function main() {
       chipRemove.lineReset === 'all' && chipRemove.hashNoLn === true,
       JSON.stringify(chipRemove));
 
+    // ---- 视图的套用与删除（§9.107 A 组补测）----
+    // 存视图已有覆盖（上限/同名覆盖/写失败），但「套用后多个条件是否都恢复」和
+    // 「删除视图」从未执行。删除尤其容易出错：× 是套用按钮里的子元素，
+    // 若先匹配 apply 就会「点删除却套用了视图」。
+    const viewApplyDel = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const KEY = 'yuc_ln_views_v1';
+      const menu = document.getElementById('viewsMenu');
+      const out = {};
+      location.hash = 'tab=all';
+      await wake(400);
+      const se = document.getElementById('search');
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(300);
+      // 两个条件：年份 + 书系
+      const yearPill = [...document.querySelectorAll('#years [data-year]')].find((b) => b.dataset.year !== 'all');
+      if (!yearPill) return out;
+      yearPill.click();
+      await wake(300);
+      const sel = document.getElementById('lineFilter');
+      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
+      if (sel.options.length < 2) return out;
+      out.wantLine = sel.options[1].value;
+      sel.value = out.wantLine;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(400);
+      out.wantYear = (document.querySelector('#years .pill.active') || {}).dataset?.year;
+      // 存视图
+      const rawPrompt = window.prompt;
+      window.prompt = () => '套用删除测试视图';
+      try {
+        menu.hidden = true;
+        document.getElementById('viewsBtn').click();
+        await wake(60);
+        const save = menu.querySelector('[data-view-save]');
+        if (save) save.click();
+        await wake(150);
+      } finally { window.prompt = rawPrompt; menu.hidden = true; }
+      out.savedCount = (JSON.parse(localStorage.getItem(KEY) || '[]') || []).length;
+      // 清掉筛选（用常驻的「清除筛选」按钮）
+      document.getElementById('clearFiltersBtn').click();
+      await wake(500);
+      out.cleared = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
+      // 套用视图
+      menu.hidden = true;
+      document.getElementById('viewsBtn').click();
+      await wake(80);
+      const apply = menu.querySelector('[data-view-apply="0"]');
+      out.hasApply = !!apply;
+      if (apply) apply.click();
+      await wake(600);
+      out.applied = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
+      out.hashHasLn = /[#&]ln=/.test(location.hash);
+      out.applyToast = (document.getElementById('toast').textContent || '').trim();
+      // 删除视图：点 × 不能顺带套用
+      menu.hidden = true;
+      document.getElementById('viewsBtn').click();
+      await wake(80);
+      const beforeDel = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
+      const del = menu.querySelector('[data-view-del="0"]');
+      out.hasDel = !!del;
+      if (del) del.click();
+      await wake(500);
+      const afterDel = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
+      out.delKeptFilters = JSON.stringify(beforeDel) === JSON.stringify(afterDel);
+      out.delRemaining = (JSON.parse(localStorage.getItem(KEY) || '[]') || []).length;
+      out.delToast = (document.getElementById('toast').textContent || '').trim();
+      out.menuEmptyText = (menu.textContent || '').trim().slice(0, 20);
+      // 收尾
+      menu.hidden = true;
+      localStorage.removeItem(KEY);
+      if (!document.getElementById('clearFiltersBtn').hidden) document.getElementById('clearFiltersBtn').click();
+      await wake(400);
+      return out;
+    })()`);
+    check('视图套用恢复全部条件，删除不会顺带套用',
+      viewApplyDel.savedCount === 1 && viewApplyDel.hasApply === true &&
+      viewApplyDel.cleared?.year === 'all' && viewApplyDel.cleared?.line === 'all' &&
+      viewApplyDel.applied?.year === viewApplyDel.wantYear &&
+      viewApplyDel.applied?.line === viewApplyDel.wantLine &&
+      viewApplyDel.hashHasLn === true && /已套用视图/.test(viewApplyDel.applyToast || '') &&
+      viewApplyDel.hasDel === true && viewApplyDel.delKeptFilters === true &&
+      viewApplyDel.delRemaining === 0 && /已删除视图/.test(viewApplyDel.delToast || '') &&
+      /还没有保存的视图/.test(viewApplyDel.menuEmptyText || ''),
+      JSON.stringify(viewApplyDel));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
