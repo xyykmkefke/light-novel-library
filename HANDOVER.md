@@ -3063,6 +3063,18 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 由此：数据侧下一步若要动，优先「带 ISBN 的 20 条缺日期」，其余缺口先记录在案、不重复投入。
 
+## 9.129 SW activate 的作用域隔离补上行为验证（2026-11-30，测试覆盖，不升版本）
+
+跨站契约「activate 只清 `yuc-ln-` 前缀」此前只有源码正则检查（断言 sw.js 文本里不含 `yuc-anime-`/`yuc-gl-`），没有行为验证：一旦 activate 写成「清掉所有非当前缓存」，同源的番剧 / galgame 离线缓存会被清空，而本项目六套验收依然全绿。
+
+新用例（`verify.mjs`，292 → **293** 项）：先种三个缓存（`yuc-ln-shell-vOLD-test`、`yuc-anime-shell-v1`、`yuc-gl-shell-v1`），再注册 `sw.js?scope-test=<ts>` —— **同一个脚本 URL 重新注册不会重跑 activate**（worker 已是 activated，本轮实测确认），挂查询串才是一次全新的 install → `skipWaiting()` → activate。随后轮询缓存列表，断言：旧的本项目缓存被清掉、另外两个前缀原样保留、注册无异常。
+
+**不断言「当前 CACHE 存在」**：那是 install 预缓存的成败，已由「Service Worker 已激活」与离线重开用例覆盖；放在这里还会被 install→waiting 的时序干扰，属越界断言（第一版把它写进去，红的是它、不是作用域隔离）。
+
+验证：verify **293/293**（整轮一次通过）。
+
+**待办（发 v1.27.7 时做）**：验收项数 292 → **293**，SW 换下一个版本号；上次发布 05:42，2 小时窗口 07:42 之后才开。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
