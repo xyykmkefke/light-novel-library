@@ -5861,9 +5861,10 @@
     return el && el.selectedOptions && el.selectedOptions[0] ? el.selectedOptions[0].textContent : '';
   }
 
-  function renderChips() {
-    var el = $('filterChips');
-    if (!el) return;
+  // 当前生效的筛选条件，**只有这一份清单**：chips 渲染与「筛选 · N」计数都从它派生。
+  // 以前两处各写一份，先后漂出三次（书系计数无 chip、年份有 chip 不计数、
+  // 常驻「清除筛选」漏清年份与排序），每次都要靠测试或用户发现（§9.107 复盘）。
+  function collectChips() {
     var chips = [];
     if (state.q.trim()) chips.push({ k: 'q', label: '搜索', v: state.q.trim() });
     if (state.kind !== 'all') chips.push({ k: 'kind', label: '类型', v: chipLabel('kind') });
@@ -5884,6 +5885,13 @@
     if (state.ownedOnly) chips.push({ k: 'ownedOnly', label: '范围', v: '只看藏书' });
     if (state.highScore) chips.push({ k: 'highScore', label: '评分', v: '≥8.0' });
     if (state.hideMine) chips.push({ k: 'hideMine', label: '范围', v: '隐藏已收藏' });
+    return chips;
+  }
+
+  function renderChips() {
+    var el = $('filterChips');
+    if (!el) return;
+    var chips = collectChips();
     if (!chips.length) {
       el.hidden = true;
       el.innerHTML = '';
@@ -6906,19 +6914,15 @@
     $('filters').style.display = state.tab === 'mine' ? 'none' : 'flex';
     $('filterToggle').style.display = state.tab === 'mine' ? 'none' : '';
     // 筛选按钮与「清除筛选」共用一套计数：前者不含状态与搜索，另单独计入排序
-    // 这里必须与 renderChips 的条件一一对应：year 以前有 chip 却不计数，
-    // line 反过来计数却没有 chip —— 用户看到「筛选 · 2」但只有一个 chip 能点（§9.107 复盘）
-    var filterCount = (state.kind !== 'all' ? 1 : 0) +
-      (state.genre !== 'all' ? 1 : 0) + (state.line ? 1 : 0) +
-      (state.year !== 'all' ? 1 : 0) +
-      (state.status !== 'all' ? 1 : 0) + (state.onlyMine ? 1 : 0) +
-      (state.highScore ? 1 : 0) + (state.hideMine ? 1 : 0) +
-      (!state.hideChildren ? 1 : 0) + (state.includeNovel ? 1 : 0) +
-      (state.showVersions ? 1 : 0) + (state.showRn ? 1 : 0) +
-      (state.fmt !== 'all' ? 1 : 0) + (state.ownedOnly ? 1 : 0) +
-      (state.q.trim() ? 1 : 0);
-    var activeFilters = filterCount - (state.status !== 'all' ? 1 : 0) -
-      (state.q.trim() ? 1 : 0) + (state.sort !== 'score' ? 1 : 0);
+    // 计数从 collectChips() 派生，不再另抄一份：filterCount 不含排序，
+    // 「筛选 · N」不含状态与搜索（这两项在筛选栏里各有自己的控件）。
+    var chipList = collectChips();
+    var hasChip = function (k) {
+      for (var i = 0; i < chipList.length; i += 1) if (chipList[i].k === k) return true;
+      return false;
+    };
+    var filterCount = chipList.length - (hasChip('sort') ? 1 : 0);
+    var activeFilters = chipList.length - (hasChip('status') ? 1 : 0) - (hasChip('q') ? 1 : 0);
     $('filterToggle').textContent = activeFilters ? '筛选 · ' + activeFilters : '筛选';
     renderChips();
     renderBulkBar();
