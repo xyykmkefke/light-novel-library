@@ -145,8 +145,7 @@ if (process.argv.includes('--mode=dates')) {
   try { dateChecked = new Set(JSON.parse(await readFile(PROGRESS, 'utf8')).checked.map(String)); } catch { /* 首次 */ }
   const targets = core.filter((x) => {
     if (x.d || dateChecked.has(String(x.i))) return false;
-    const f = extra[String(x.i)] || {};
-    return /^\d{13}$/.test(String(f.isbn || f.fisbn || ''));
+    return true;
   }).slice(0, LIMIT);
   let hit = 0;
   let miss = 0;
@@ -155,9 +154,19 @@ if (process.argv.includes('--mode=dates')) {
     const f = extra[String(x.i)] || {};
     const isbn = f.isbn || f.fisbn;
     try {
-      const xml = await cachedGet(`i:${isbn}`, `${API}?isbn=${isbn}&cnt=3`);
-      const list = items(xml);
-      const date = dateFromNdl(list.map((it) => it.issued).find(Boolean));
+      let date = '';
+      if (/^\d{13}$/.test(String(isbn || ''))) {
+        const xml = await cachedGet(`i:${isbn}`, `${API}?isbn=${isbn}&cnt=3`);
+        date = dateFromNdl(items(xml).map((it) => it.issued).find(Boolean));
+      } else if (isJpTitle(x.n)) {
+        // 没有 ISBN 的条目退到标题检索：必须精确同名（或前缀且够长），否则宁可不填
+        const want = norm(x.n);
+        const xml = await cachedGet(`t:${x.n}`, `${API}?title=${encodeURIComponent(x.n)}&cnt=10`);
+        const list = items(xml);
+        const hitItem = list.find((it) => norm(it.title) === want) ||
+          list.find((it) => want.length >= 6 && norm(it.title).startsWith(want));
+        date = dateFromNdl(hitItem && hitItem.issued);
+      }
       if (date) {
         fills[String(x.i)] = date;
         hit += 1;

@@ -640,3 +640,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 对比：同是 ISBN 反查，文库命中 5%、日期 69%——NDL 的 seriesTitle 稀疏，dc:date 基本都有。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.27.0，SW `yuc-ln-shell-v82`。
+
+## 54. NDL 标题检索补日期：73→1（2026-11-30，工具实验，不改数据）
+
+- `--mode=dates` 加标题回退（无 ISBN 时按标题查，精确同名才取日期）。
+- 实测 73 条只命中 1 条（1.4%），收益不足一轮发布，`ndl-date-fills.json` 回退到 44 条。
+- 结论：日期线收尾；脚本保留回退逻辑。对照：ISBN 反查日期 69%、文库 5%、标题日期 1.4%。
+- 不改运行时、不升版本；check-data / test-merge / check-deploy 复核。
