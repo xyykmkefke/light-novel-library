@@ -92,6 +92,24 @@ expect('README SW 缓存名', hasText(readme, swName), `应含 ${swName}`);
 expect('HANDOVER 状态行版本', hasText(handover, `**v${pkg.version} 完成**`), `应含 v${pkg.version}`);
 expect('HANDOVER SW 缓存名', hasText(handover, swName), `应含 ${swName}`);
 
+// 运行时包体积（README「文件」行）：raw 大小精确断言；gzip 受 zlib 版本影响，不做硬断言
+const packBytes = async (name) =>
+  (await readFile(path.join(ROOT, 'data', `light-novels-${name}.js`))).length;
+const kbOf = (n) => Math.round(n / 1024);
+const mbOf = (n, digits) => (n / 1024 / 1024).toFixed(digits);
+const liteKB = kbOf(await packBytes('lite'));
+const restKB = kbOf(await packBytes('rest'));
+const chKB = kbOf(await packBytes('ch'));
+const extraKB = kbOf(await packBytes('extra'));
+const volumesMB = mbOf(await packBytes('volumes'), 2);
+const rnMB = mbOf(await packBytes('rn'), 1);
+expect('README 包体积 lite', hasText(readme, `约 ${liteKB} KB`), `应为 ${liteKB} KB`);
+expect('README 包体积 rest', hasText(readme, `约 ${restKB} KB`), `应为 ${restKB} KB`);
+expect('README 包体积 ch', hasText(readme, `约 ${chKB} KB`), `应为 ${chKB} KB`);
+expect('README 包体积 extra', hasText(readme, `约 ${extraKB} KB`), `应为 ${extraKB} KB`);
+expect('README 包体积 volumes', hasText(readme, `约 ${volumesMB} MB`), `应为 ${volumesMB} MB`);
+expect('README 包体积 rn', hasText(readme, `约 ${rnMB} MB`), `应为 ${rnMB} MB`);
+
 if (problems.length) {
   console.error('文档数字与数据不一致：');
   for (const p of problems) console.error(`  - ${p}`);

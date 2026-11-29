@@ -204,7 +204,7 @@ v1.0.1：清理残留代码；纯日文标题补罗马字首字母；评分排�
 - 统计：系列内 10296 册，按上/中/下折合 10201 故事卷
 - 扩展书目：8487 个系列 / 31254 卷，默认隐藏，开关打开后按需加载
 - 字段：作者 5348 条、插图 4198 条、书系 4263 条、出版社 5328 条、发售日 5296 条（含年 / 月精度）、中文名 3224 条、ISBN 3700 条、系列首卷 ISBN 1053 条、日文版发售日 4200 条（任一 ISBN 覆盖 4753 条，88.2%）
-- 文件：`data/light-novels-lite.js`（首屏默认可见，约 518 KB，gzip 约 169 KB）+ `data/light-novels-rest.js`（子卷 / 一般小说 / 重复版本，约 739 KB，gzip 约 186 KB，后台加载）+ `data/light-novels-ch.js`（系列子卷索引，约 99 KB，gzip 约 35 KB，打开系列详情时按需加载）+ `data/light-novels.js`（完整核心，供构建脚本使用）+ `data/light-novels-extra.js`（详情字段，约 684 KB）+ `data/light-novels-volumes.js`（卷包，约 1.48 MB，gzip 约 306 KB）+ `data/light-novels-rn.js`（扩展书目，约 2.9 MB，gzip 约 721 KB，按需加载）
+- 文件：`data/light-novels-lite.js`（首屏默认可见，约 518 KB，gzip 约 169 KB）+ `data/light-novels-rest.js`（子卷 / 一般小说 / 重复版本，约 740 KB，gzip 约 185 KB，后台加载）+ `data/light-novels-ch.js`（系列子卷索引，约 99 KB，gzip 约 36 KB，打开系列详情时按需加载）+ `data/light-novels.js`（完整核心，供构建脚本使用）+ `data/light-novels-extra.js`（详情字段，约 685 KB）+ `data/light-novels-volumes.js`（卷包，约 1.48 MB，gzip 约 305 KB）+ `data/light-novels-rn.js`（扩展书目，约 2.9 MB，gzip 约 721 KB，按需加载）
 - 封面在数据里只存相对路径，运行时补全图片域名；图片本身按 100w / 200w / 400w 自适应，列表与看板优先取 100w
 - 清洗：优先用 Bangumi 关联接口的「单行本」关系标记子卷，关系缺失时退回标题规则
 - 增强：子卷缺失的书系/插图/作者/出版社/题材从父系列继承；漫画、画集、指南写入 `kind`
