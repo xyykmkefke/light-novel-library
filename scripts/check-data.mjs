@@ -105,6 +105,7 @@ const byIdAll = new Map(data.map((x) => [String(x.i), x]));
 volumes.forEach((v) => {
   if (v && v.i != null) byIdAll.set(String(v.i), v);
 });
+const childParents = new Map();
 const refIds = new Set();
 data.forEach((x) => (x.ch || []).forEach((cid) => refIds.add(String(cid))));
 
@@ -194,6 +195,9 @@ data.forEach((x, idx) => {
         const child = byIdAll.get(String(cid));
         if (!child) issues.children.push(`${x.i}:子卷 ${cid} 不存在`);
         else if (!child.c) issues.children.push(`${x.i}:${cid} 未标记为子卷`);
+        const owner = childParents.get(String(cid));
+        if (owner && owner !== String(x.i)) issues.children.push(`${cid}:同时出现在系列 ${owner} 与 ${x.i}`);
+        else childParents.set(String(cid), String(x.i));
       });
     }
   }

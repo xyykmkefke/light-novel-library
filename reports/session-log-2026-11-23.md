@@ -680,3 +680,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - Pages 构建卡在 building ~25 分钟后 errored，重新 POST /pages/builds 后 built；站点 200、内容未受影响（该 commit 仅文档/工具）。
 - 处置结论：看 updated_at 是否还在动，超 10 分钟不动再重触发一次，不要连续刷。
 - README 开发命令补 measure-first-screen。
+
+## 60. 卷归属守卫（2026-11-30，内部质量，不升版本）
+
+- check-data 新增「子卷只能属于一个系列」校验：跨系列重复的 ch 引用直接 FAIL。
+- 反向验证：把 A 的首个子卷塞进 B 的 ch → 5 条 FAIL（归属重复 / chn 不一致 / 索引包不一致 / 元信息册数），还原后 0。
+- 不改运行时、不升版本；test-merge / check-deploy 复核。
