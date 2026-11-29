@@ -266,6 +266,18 @@ async function main() {
       await waitForCards({ tries: 60, interval: 150 });
     };
 
+    // 通用条件等待：把表达式求值直到为真，返回最后读到的值（超时就是假值/null）。
+    // 只用于「快慢不可控、但能观测到就绪标志」的地方；断言本身不变。
+    const waitUntil = async (expr, { tries = 50, interval = 100 } = {}) => {
+      let v = null;
+      for (let i = 0; i < tries; i += 1) {
+        v = await cdp.evaluate(expr).catch(() => null);
+        if (v) return v;
+        await sleep(interval);
+      }
+      return v;
+    };
+
     // 等某条目的作者字段真正到位，返回是否等到。
     //
     // 原注释写的是「`__LN_EXTRA_READY` 为真不代表目标条目的 au 已落到数据上」，
@@ -4139,9 +4151,14 @@ async function main() {
       offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
     });
     await cdp.send('Page.reload', { ignoreCache: false });
-    await sleep(1200);
+    // 离线时资源全靠 SW 从缓存喂，快慢不可控：固定 1200ms 在机器忙时会读到 0 张卡
+    // （与 §9.68 同类）。改成有上限的条件等待，最多各 5s；下面的断言一个字没放宽——
+    // 离线真坏了就是 cards=0 / rest=false，照样红。
+    await waitUntil("document.querySelectorAll('.card').length > 0", { tries: 50, interval: 100 });
     await cdp.evaluate('window.__lnLoadRest()').catch(() => {});
-    await sleep(1200);
+    // __lnLoadRest 会拉 rest 分片（离线走 SW 缓存）并把它并进 LN_DATA，
+    // 就绪标志置真即代表合并完成；等它，而不是猜一个时长。
+    await waitUntil('window.__LN_REST_READY === true', { tries: 50, interval: 100 });
     const offlineState = await cdp.evaluate(`(() => ({
       cards: document.querySelectorAll('.card').length,
       data: (window.LN_DATA || []).length,
