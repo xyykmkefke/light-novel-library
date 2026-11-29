@@ -667,3 +667,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 本机 3 次：首张卡片 117/79/258 ms（60 张），FCP 88/64/232 ms，lite 518KB（gzip ~169KB）。
 - lite 构成：标题 88KB、封面路径 74KB、中文名 51KB、日期 25KB、首字母 24KB、题材 20KB，约 1/3 是键名重复（gzip 可抹平）。
 - 结论：本地渲染不是瓶颈，继续拆包最多省 30–50KB gzip，不值得；工具保留待弱网数据，暂不接 CI（headless 计时噪声大）。
+
+## 58. 合并两处「一般小说随系列保留」实现（2026-11-30，内部质量，不升版本）
+
+- 删掉 fetch-books 里与 buildData`adjustGeneralFlags` 重复的那份规则，日志由两条变一条。
+- 等价性验证：删除前后各跑一次 fetch（全缓存），LN_META 均为 5388 / 一般小说 897 / 卷包 7983。
+- 重跑产物不提交，已还原 data/；check-data 0、test-merge 28/28、check-deploy 通过。
