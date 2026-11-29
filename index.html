@@ -5963,7 +5963,12 @@
     // 批量操作本身完全不碰 r/rv/nt/rvU，撤销当然也不该碰。
     var snapshot = {};
     ids.forEach(function (id) {
-      if (myMap[id]) snapshot[id] = { s: myMap[id].s, t: myMap[id].t, vol: myMap[id].vol, u: myMap[id].u, f: myMap[id].f,
+      if (!myMap[id]) return;
+      // 「移出」会把整条记录删掉，撤销时只能靠快照重建 —— 所以这里必须整条复制。
+      // 只存 8 个批量字段的话，撤销回来的是「没有评分/短评/笔记」的空壳：
+      // 与「批量标记」当年的坑同源，只是那条分支被覆盖过、这条没有（§9.107 复盘）。
+      if (kind === 'remove') { snapshot[id] = JSON.parse(JSON.stringify(myMap[id])); return; }
+      snapshot[id] = { s: myMap[id].s, t: myMap[id].t, vol: myMap[id].vol, u: myMap[id].u, f: myMap[id].f,
         fm: myMap[id].fm || '', ow: myMap[id].ow ? 1 : 0, mu: myMap[id].mu || 0 };
     });
     if (kind === 'remove') {
