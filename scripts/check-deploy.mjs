@@ -22,6 +22,7 @@ const DEPLOY_EXCLUDES = [
   'data/ranobedb-counts.json',
   'data/volume-fills.json',
   'data/cn-fills.json',
+  'data/ndl-date-fills.json',
   '.github',
   '.automation',
   'package.json',

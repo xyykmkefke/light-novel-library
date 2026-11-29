@@ -632,3 +632,11 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - `check-data` 的 jd 校验从正则改为 validDate()（含日历回验），反向验证：注入 2019-02-30 → FAIL；还原 → 0。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.26.1，SW `yuc-ln-shell-v81`。
+
+## 53. v1.27.0 NDL 补核心发售日（2026-11-30）
+
+- `enrich-ndl --mode=dates`：64 条有 ISBN 缺日期的条目按 ISBN 反查，命中 44（69%），核心缺日期 136→92。
+- 产物 `data/ndl-date-fills.json`（带账本，失败不记账），由 clean-series 应用；部署排除 21→22。
+- 对比：同是 ISBN 反查，文库命中 5%、日期 69%——NDL 的 seriesTitle 稀疏，dc:date 基本都有。
+- 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
+- 版本 1.27.0，SW `yuc-ln-shell-v82`。

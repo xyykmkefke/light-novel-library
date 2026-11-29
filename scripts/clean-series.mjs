@@ -379,6 +379,12 @@ export async function buildData(records, relations = new Map(), {
     cnFills = JSON.parse(await readFile(path.join(ROOT, 'data', 'cn-fills.json'), 'utf8')).fills || {};
   } catch { /* 没有该文件时跳过 */ }
   const cnApplied = { n: 0 };
+  // NDL ISBN 反查补的核心发售日（data/ndl-date-fills.json，由 enrich-ndl --mode=dates 生成）
+  let ndlDates = {};
+  try {
+    ndlDates = JSON.parse(await readFile(path.join(ROOT, 'data', 'ndl-date-fills.json'), 'utf8')).fills || {};
+  } catch { /* 没有该文件时跳过 */ }
+  const ndlDateApplied = { n: 0 };
   const rnApplied = { v: 0, d: 0 };
   const detailFilled = { date: 0, cover: 0, au: 0, pub: 0, line: 0, il: 0 };
   for (const item of records) {
@@ -496,6 +502,10 @@ export async function buildData(records, relations = new Map(), {
     if (!out.cn && cnFill && cnFill.cn) {
       out.cn = cnFill.cn;
       cnApplied.n += 1;
+    }
+    if (!out.d && ndlDates[String(out.i)]) {
+      out.d = ndlDates[String(out.i)];
+      ndlDateApplied.n += 1;
     }
     const fields = {};
     EXTRA_KEYS.forEach((key) => {
@@ -626,6 +636,7 @@ export async function buildData(records, relations = new Map(), {
     detailFilled,
     rnApplied,
     cnApplied,
+    ndlDateApplied,
     volumeFilled,
     outFile,
     liteFile,
@@ -700,6 +711,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log(`详情补全：日期 ${stats.detailFilled.date} / 封面 ${stats.detailFilled.cover} / 作者 ${stats.detailFilled.au} / 出版社 ${stats.detailFilled.pub} / 书系 ${stats.detailFilled.line} / 插图 ${stats.detailFilled.il}`);
   if (stats.rnApplied) console.log(`RanobeDB 补全：册数 ${stats.rnApplied.v} / 首发日 ${stats.rnApplied.d}`);
   if (stats.cnApplied) console.log(`中文名补全：${stats.cnApplied.n} 条`);
+  if (stats.ndlDateApplied) console.log(`NDL 日期补全：${stats.ndlDateApplied.n} 条`);
   if (stats.volumeFilled) console.log(`卷包补全：发售日 ${stats.volumeFilled.d} / 封面 ${stats.volumeFilled.img}`);
   console.log(`输出 ${stats.outFile}`);
 }
