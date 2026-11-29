@@ -704,3 +704,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - check-shards 与 audit-search 补上 --disable-extensions / --disable-component-extensions-with-background-pages / --hide-scrollbars，与 verify 对齐。
 - 两者目前不查 JS 异常所以不发作，但一旦加该断言就会变假失败；本轮提前消掉漂移。
 - 验证：check-shards 27/27、audit-search 17/17。
+
+## 64. 补全脚本参数白名单（2026-11-30，内部质量，不升版本）
+
+- 新增 scripts/args.mjs：未声明的 --flag 直接 exit 2，避免拼错后静默跑默认模式（如 enrich-ndl --mod=dates 变成跑 ISBN/文库）。
+- 八个发请求的脚本接入；验证：--mod → 未知参数 + exit 2；正常参数仍可跑；冒烟产生的 fills 改动已还原。
+- 不改运行时、不升版本；check-data 0、check-docs 通过、check-deploy 通过。

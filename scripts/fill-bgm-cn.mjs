@@ -8,6 +8,10 @@ import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import OpenCC from 'opencc-js';
 import path from 'node:path';
+import { assertKnownFlags } from './args.mjs';
+
+// 参数白名单：拼错直接退出，不静默跑默认模式
+assertKnownFlags(process.argv, ['--limit','--delay']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CORE_FILE = path.join(ROOT, 'data', 'light-novels.js');
