@@ -4,13 +4,15 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { launchBrowser, listenWithFallback, pickFreePort } from './lib/browser.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const PORT = 8793;
-const CDP_PORT = 9341;
+const BASE_PORT = 8793;
+const BASE_CDP_PORT = 9341;
+let PORT = BASE_PORT;
+let CDP_PORT = BASE_CDP_PORT;
 const WANT_JSON = process.argv.includes('--json');
 
 const BROWSERS = [
@@ -50,10 +52,7 @@ function startServer() {
       res.writeHead(404).end('Not Found');
     }
   });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(PORT, '127.0.0.1', () => resolve(server));
-  });
+  return server;
 }
 
 async function getDebugPage() {
@@ -96,17 +95,11 @@ if (!BROWSER) {
   process.exit(1);
 }
 
-const server = await startServer();
+const server = startServer();
+await listenWithFallback(server, BASE_PORT, (p) => { PORT = p; });
+CDP_PORT = await pickFreePort(BASE_CDP_PORT);
 const profile = path.join(os.tmpdir(), `ln-perf-${Date.now()}`);
-const child = spawn(BROWSER, [
-  '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-  '--disable-extensions', '--disable-component-extensions-with-background-pages',
-  ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
-  `--remote-debugging-port=${CDP_PORT}`,
-  `--user-data-dir=${profile}`,
-  '--window-size=1440,1100',
-  `http://127.0.0.1:${PORT}/?perf=${Date.now()}`,
-], { stdio: 'ignore' });
+const child = launchBrowser(BROWSER, { cdpPort: CDP_PORT, profile, url: `http://127.0.0.1:${PORT}/?perf=${Date.now()}` });
 
 const record = {};
 try {

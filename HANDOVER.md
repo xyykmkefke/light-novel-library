@@ -2656,6 +2656,20 @@ verify 早就处理过「端口被占用」：静态服务 8810 起顺延、CDP 
 
 **教训**：三个脚本各自实现启动流程，就是会漂移——verify 修过的坑（端口占用）在另外两个里原样存在了一年。真要彻底解决，应该把「静态服务 + 浏览器 + CDP」抽成共享模块；本轮先补齐行为，重构留到下次动这三个脚本时一起做。
 
+## 9.99 浏览器启动代码抽出共享模块（2026-11-30，内部重构，不升版本）
+
+上一轮补端口兜底时已经点明：三个脚本各写一份「静态服务 + 浏览器 + CDP」启动代码，修过的坑会在另外两个里原样存在（缺 --disable-extensions、缺端口兜底，都是这样漂了一年）。本轮把最容易漂的部分抽成 `scripts/lib/browser.mjs`：
+
+- `BROWSER_ARGS` / `browserArgs()` / `launchBrowser()`：启动参数只有一份（含 Windows Edge 的防呆参数、Linux 的 --no-sandbox）；
+- `listenWithFallback(server, basePort, setPort)`：静态服务端口被占就顺延；
+- `pickFreePort(base)`：CDP 端口先探测再用。
+
+check-shard-failure、audit-search-coverage、measure-first-screen 三个脚本改为引用共享模块，删掉各自的 spawn 调用与两份端口函数（约 -90 行重复）。verify 体量大、逻辑多（自建 reload 钩子、截图、focus 等），本轮不动，留作后续单独收口。
+
+验证：check-shards 27/27、audit-search 17/17、measure-first-screen 正常输出（首卡 139ms / lite 518KB）；三个脚本都不再出现 `spawn(` 与本地端口函数。
+
+**下一步（留给以后）**：verify 也换成这份 lib 后，四个脚本的启动参数才算真正单一来源；在那之前，新增浏览器脚本请直接引用 lib，不要再复制。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）

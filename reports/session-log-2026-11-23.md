@@ -728,3 +728,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - check-shards / audit-search 补上 verify 已有的 listenWithFallback + pickFreePort；端口被占用不再卡死。
 - 验证：正常 27/27、17/17；占用 8801 后 check-shards 仍 27/27（落到 8802）。
 - 不改运行时、不升版本；记得后续把启动流程抽成共享模块。
+
+## 68. 浏览器启动代码抽共享模块（2026-11-30，内部重构，不升版本）
+
+- 新增 scripts/lib/browser.mjs（BROWSER_ARGS / launchBrowser / listenWithFallback / pickFreePort）。
+- check-shards、audit-search、measure-first-screen 改用共享模块，删掉约 90 行重复；verify 暂不动。
+- 验证：27/27、17/17、measure 正常（139ms / 518KB）。
