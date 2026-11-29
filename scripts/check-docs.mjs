@@ -132,6 +132,21 @@ if (dm) {
     `应含「校验 ${ex} 项排除、${rt} 个运行时文件（其中 ${pk} 个数据包）」`);
 }
 
+// §9.x 标题的日期没有门禁时整片写错了一整天（§9.93–9.100 都写 2026-11-30，
+// 而对应提交全在 11-29），后来每轮都得重新推理一遍「今天到底是哪天」。
+// 硬线只有一条：章节日期不得晚于 HEAD 提交日期。历史日期写早了不管，
+// 只有「未来日期」这种笔误当场红。
+const headDate = (spawnSync('git', ['log', '-1', '--format=%ad', '--date=short'], {
+  cwd: ROOT,
+  encoding: 'utf8',
+}).stdout || '').trim();
+if (/^\d{4}-\d{2}-\d{2}$/.test(headDate)) {
+  const dated = [...handover.matchAll(/^## 9\.(\d+) .*?（(\d{4}-\d{2}-\d{2})/gm)];
+  const future = dated.filter((m) => m[2] > headDate);
+  expect('HANDOVER §9.x 标题日期不晚于 HEAD 提交日', future.length === 0,
+    `${future.slice(0, 3).map((m) => `9.${m[1]} 写 ${m[2]}`).join('、')}${future.length > 3 ? ` 等 ${future.length} 处` : ''}，HEAD 是 ${headDate}`);
+}
+
 if (problems.length) {
   console.error('文档数字与数据不一致：');
   for (const p of problems) console.error(`  - ${p}`);
