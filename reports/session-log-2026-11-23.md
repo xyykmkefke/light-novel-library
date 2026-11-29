@@ -618,7 +618,7 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.25.10，SW `yuc-ln-shell-v79`。
 
-## 51. v1.26.0 数据刷新（2026-11-30）
+## 51. v1.26.0 数据刷新（2026-11-29）
 
 - 重抓全部分页：核心 5377→5388（+11），系列 1483→1489，默认可见 2140→2146，一般小说 897；卷包 7995→7983（12 卷因关联变化不再补入，check-data 0）。
 - 新增 6 卷发售日已补；ISBN 3700 + 首卷 1053（任一 4753 / 88.2%）、书系 4260、中文名 3224。
@@ -626,14 +626,14 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.26.0，SW `yuc-ln-shell-v80`。
 
-## 52. v1.26.1 新 ISBN 补齐 + 日期校验（2026-11-30）
+## 52. v1.26.1 新 ISBN 补齐 + 日期校验（2026-11-29）
 
 - 98 个未查过 openBD 的 ISBN 一轮补齐：书系 +3、首发 +3（4263 / 4200）。
 - `check-data` 的 jd 校验从正则改为 validDate()（含日历回验），反向验证：注入 2019-02-30 → FAIL；还原 → 0。
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.26.1，SW `yuc-ln-shell-v81`。
 
-## 53. v1.27.0 NDL 补核心发售日（2026-11-30）
+## 53. v1.27.0 NDL 补核心发售日（2026-11-29）
 
 - `enrich-ndl --mode=dates`：64 条有 ISBN 缺日期的条目按 ISBN 反查，命中 44（69%），核心缺日期 136→92。
 - 产物 `data/ndl-date-fills.json`（带账本，失败不记账），由 clean-series 应用；部署排除 21→22。
@@ -641,101 +641,101 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 验收：check-data 0、test-merge 28/28、check-deploy 通过、check-shards 27/27、audit-search 17/17、verify 278/278。
 - 版本 1.27.0，SW `yuc-ln-shell-v82`。
 
-## 54. NDL 标题检索补日期：73→1（2026-11-30，工具实验，不改数据）
+## 54. NDL 标题检索补日期：73→1（2026-11-29，工具实验，不改数据）
 
 - `--mode=dates` 加标题回退（无 ISBN 时按标题查，精确同名才取日期）。
 - 实测 73 条只命中 1 条（1.4%），收益不足一轮发布，`ndl-date-fills.json` 回退到 44 条。
 - 结论：日期线收尾；脚本保留回退逻辑。对照：ISBN 反查日期 69%、文库 5%、标题日期 1.4%。
 - 不改运行时、不升版本；check-data / test-merge / check-deploy 复核。
 
-## 55. 运行时包体积预算（2026-11-30，内部质量，不升版本）
+## 55. 运行时包体积预算（2026-11-29，内部质量，不升版本）
 
 - `check-data` 新增 9 个运行时包的体积预算（当前 +20%），超预算 FAIL 并打印实际值；摘要固定输出一行体积。
 - 反向验证：lite 预算改 100KB → FAIL；恢复 → 0。
 - 不改运行时、不升版本；test-merge / check-deploy 复核。
 
-## 56. 交接文档去重与结构守卫（2026-11-30，文档修复，不升版本）
+## 56. 交接文档去重与结构守卫（2026-11-29，文档修复，不升版本）
 
 - 发现 HANDOVER 自 v1.26.1 起从头部到 §9.82 被整份复制（5090 行中约 2500 行重复），且 §9.83 第一条被截断在行中间；因为文档不进部署、无验收覆盖，静默存活 5 个版本。
 - 修复：删除重复段（5090→2601 行），按原稿重建 §9.83；86 个 `## 9.x` 无重复、顶层标题唯一、§9.83→9.84→10→10.1→11 顺序正确。
 - 守卫：`check-deploy` 新增文档结构检查（顶层标题唯一、`## 9.N` 不重复）；反向验证：追加重复节号 → FAIL。
 - 顺带修 README 两处数字漂移（一般小说 891→897、日文版首发 4197→4200），补 `audit-cn` 与 `enrich-ndl --mode=dates` 的命令说明。
 
-## 57. 首屏性能实测（2026-11-30，工具 + 结论，不升版本）
+## 57. 首屏性能实测（2026-11-29，工具 + 结论，不升版本）
 
 - 新增 `measure-first-screen.mjs`（`npm run measure-first-screen`）：注入观察器记首张卡片、FCP、传输量；只读、不写截图。
 - 本机 3 次：首张卡片 117/79/258 ms（60 张），FCP 88/64/232 ms，lite 518KB（gzip ~169KB）。
 - lite 构成：标题 88KB、封面路径 74KB、中文名 51KB、日期 25KB、首字母 24KB、题材 20KB，约 1/3 是键名重复（gzip 可抹平）。
 - 结论：本地渲染不是瓶颈，继续拆包最多省 30–50KB gzip，不值得；工具保留待弱网数据，暂不接 CI（headless 计时噪声大）。
 
-## 58. 合并两处「一般小说随系列保留」实现（2026-11-30，内部质量，不升版本）
+## 58. 合并两处「一般小说随系列保留」实现（2026-11-29，内部质量，不升版本）
 
 - 删掉 fetch-books 里与 buildData`adjustGeneralFlags` 重复的那份规则，日志由两条变一条。
 - 等价性验证：删除前后各跑一次 fetch（全缓存），LN_META 均为 5388 / 一般小说 897 / 卷包 7983。
 - 重跑产物不提交，已还原 data/；check-data 0、test-merge 28/28、check-deploy 通过。
 
-## 59. 维护巡检与 Pages 卡住处置（2026-11-30，无版本变更）
+## 59. 维护巡检与 Pages 卡住处置（2026-11-29，无版本变更）
 
 - 六套全绿：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时 / 10 数据包、check-shards 27/27、audit-search 17/17、verify 278/278；线上 1.27.0 / v82 / 5388。
 - Pages 构建卡在 building ~25 分钟后 errored，重新 POST /pages/builds 后 built；站点 200、内容未受影响（该 commit 仅文档/工具）。
 - 处置结论：看 updated_at 是否还在动，超 10 分钟不动再重触发一次，不要连续刷。
 - README 开发命令补 measure-first-screen。
 
-## 60. 卷归属守卫（2026-11-30，内部质量，不升版本）
+## 60. 卷归属守卫（2026-11-29，内部质量，不升版本）
 
 - check-data 新增「子卷只能属于一个系列」校验：跨系列重复的 ch 引用直接 FAIL。
 - 反向验证：把 A 的首个子卷塞进 B 的 ch → 5 条 FAIL（归属重复 / chn 不一致 / 索引包不一致 / 元信息册数），还原后 0。
 - 不改运行时、不升版本；test-merge / check-deploy 复核。
 
-## 61. 补全产物死 ID 清理与守卫（2026-11-30，数据清理，不升版本）
+## 61. 补全产物死 ID 清理与守卫（2026-11-29，数据清理，不升版本）
 
 - check-data 新增：四个 fills 文件的 ID 必须存在于核心 ∪ 卷包。
 - 首跑抓到 volume-fills 里 22 个已消失的卷 ID，已删除（7999→7977）；反向验证：注入 999999999 → FAIL，还原 → 0。
 - 不改运行时、不升版本；check-deploy / test-merge 复核。
 
-## 62. 文档数字对账进 CI（2026-11-30，文档质量，不升版本）
+## 62. 文档数字对账进 CI（2026-11-29，文档质量，不升版本）
 
 - 新增 check-docs（npm run check-docs，接 CI）：从数据算 13 组事实，核对 README/HANDOVER 的规模、字段覆盖、ISBN、版本与 SW 名。
 - 反向验证：README 5388 改 5377 → FAIL「应含 5388 条核心数据」；还原 → 通过。
 - 只查当前状态区与数据章节，历史章节的旧数字故意不查。
 
-## 63. 浏览器启动参数对齐（2026-11-30，验收脚本一致性，不升版本）
+## 63. 浏览器启动参数对齐（2026-11-29，验收脚本一致性，不升版本）
 
 - check-shards 与 audit-search 补上 --disable-extensions / --disable-component-extensions-with-background-pages / --hide-scrollbars，与 verify 对齐。
 - 两者目前不查 JS 异常所以不发作，但一旦加该断言就会变假失败；本轮提前消掉漂移。
 - 验证：check-shards 27/27、audit-search 17/17。
 
-## 64. 补全脚本参数白名单（2026-11-30，内部质量，不升版本）
+## 64. 补全脚本参数白名单（2026-11-29，内部质量，不升版本）
 
 - 新增 scripts/args.mjs：未声明的 --flag 直接 exit 2，避免拼错后静默跑默认模式（如 enrich-ndl --mod=dates 变成跑 ISBN/文库）。
 - 八个发请求的脚本接入；验证：--mod → 未知参数 + exit 2；正常参数仍可跑；冒烟产生的 fills 改动已还原。
 - 不改运行时、不升版本；check-data 0、check-docs 通过、check-deploy 通过。
 
-## 65. 文档包体积纳入对账（2026-11-30，文档质量，不升版本）
+## 65. 文档包体积纳入对账（2026-11-29，文档质量，不升版本）
 
 - README「文件」行已有 4 处漂移：rest 739→740、ch gzip 35→36、extra 684→685、volumes gzip 306→305。
 - check-docs 新增 6 个包的 raw 体积断言（KB 精确 / MB 两位或一位小数）；gzip 不做硬断言（随 zlib 版本变化）。
 - 反向验证：rest 写 739 → FAIL「应为 740 KB」；还原通过。
 
-## 66. 运行时文件与 SW 预缓存分类校验（2026-11-30，内部质量，不升版本）
+## 66. 运行时文件与 SW 预缓存分类校验（2026-11-29，内部质量，不升版本）
 
 - check-deploy 新增：LAZY_RUNTIME（rest/volumes/rn/au/pyf/rpy）不得进 SHELL，其余运行时文件必须在 SHELL，SHELL 不得含非运行时路径。
 - 反向验证：删 ch → 「未进 SW 预缓存」FAIL；加 rn → 「不应进预缓存」FAIL；还原后通过。
 - 不改运行时、不升版本。
 
-## 67. 端口兜底补齐（2026-11-30，内部质量，不升版本）
+## 67. 端口兜底补齐（2026-11-29，内部质量，不升版本）
 
 - check-shards / audit-search 补上 verify 已有的 listenWithFallback + pickFreePort；端口被占用不再卡死。
 - 验证：正常 27/27、17/17；占用 8801 后 check-shards 仍 27/27（落到 8802）。
 - 不改运行时、不升版本；记得后续把启动流程抽成共享模块。
 
-## 68. 浏览器启动代码抽共享模块（2026-11-30，内部重构，不升版本）
+## 68. 浏览器启动代码抽共享模块（2026-11-29，内部重构，不升版本）
 
 - 新增 scripts/lib/browser.mjs（BROWSER_ARGS / launchBrowser / listenWithFallback / pickFreePort）。
 - check-shards、audit-search、measure-first-screen 改用共享模块，删掉约 90 行重复；verify 暂不动。
 - 验证：27/27、17/17、measure 正常（139ms / 518KB）。
 
-## 69. verify 也接入共享启动模块（2026-11-30，内部重构，不升版本）
+## 69. verify 也接入共享启动模块（2026-11-29，内部重构，不升版本）
 
 - verify.mjs 删掉本地 listenWithFallback（35 行）、pickFreePort（13 行）与 19 行 spawn 参数，改用 scripts/lib/browser.mjs；node:net / spawn import 移除。
 - 四个浏览器脚本的启动参数、端口顺延、CDP 探测至此单一来源。
