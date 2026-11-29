@@ -4443,6 +4443,82 @@ async function main() {
       /导入作者甲/.test(importMerge.detailText),
       JSON.stringify(importMerge));
 
+    // ---- 云同步成功路径与「待同步」徽标（§9.107 A 组补测）----
+    // 原有用例只覆盖「配置写失败 / 断开 / 读预置数据」，成功 pull→merge→push 这条
+    // 主线从未执行过；而出错时界面会显示「已同步」，用户换设备才发现云端没有新记录。
+    const syncOk = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      const rawFetch = window.fetch;
+      const patches = [];
+      window.fetch = function (url, opts) {
+        const u = String(url);
+        const method = String((opts && opts.method) || 'GET').toUpperCase();
+        if (u.indexOf('api.github.com/gists') >= 0) {
+          if (method === 'PATCH' || method === 'POST') {
+            const body = JSON.parse((opts && opts.body) || '{}');
+            patches.push({ method: method, content: body.files && body.files['yuc-light-novel-list.json'] ? body.files['yuc-light-novel-list.json'].content : '' });
+            return Promise.resolve(new Response(JSON.stringify({ id: 'gistTest1' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+          }
+          return Promise.resolve(new Response(JSON.stringify({ id: 'gistTest1', files: { 'yuc-light-novel-list.json': { content: JSON.stringify({ app: 'yuc-light-novel-list', items: [] }) } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return Promise.reject(new Error('unexpected fetch ' + u));
+      };
+      try {
+        // 走真实入口：打开同步面板 → 填令牌与 Gist ID → 立即同步
+        document.getElementById('syncBtn').click();
+        await wake(200);
+        document.getElementById('gistToken').value = 'test-token';
+        document.getElementById('gistId').value = 'gistTest1';
+        document.getElementById('syncNowBtn').click();
+        for (let i = 0; i < 60; i += 1) {
+          if (/已同步/.test(document.getElementById('syncState').textContent || '')) break;
+          await wake(150);
+        }
+        out.firstStatus = (document.getElementById('syncState').textContent || '').trim();
+        out.pushCount = patches.length;
+        out.firstPayloadHasPick = patches.length ? patches[0].content.indexOf('"' + ${JSON.stringify(pick.id)} + '"') >= 0 : false;
+
+        // 改一条记录：应当立刻变成「待同步」，并在防抖结束后自动推一次
+        location.hash = 'd=' + ${JSON.stringify(pick.id)};
+        await wake(400);
+        const rs = document.getElementById('reviewShort');
+        rs.value = '自动同步测试';
+        rs.dispatchEvent(new Event('input', { bubbles: true }));
+        await wake(150);
+        document.getElementById('reviewSave').click();
+        await wake(400);
+        out.pendingStatus = (document.getElementById('syncState').textContent || '').trim();
+        out.dirtyBadge = (document.getElementById('syncDirty').textContent || '').trim();
+        location.hash = '';
+        for (let i = 0; i < 40; i += 1) {
+          if (/已同步/.test(document.getElementById('syncState').textContent || '')) break;
+          await wake(200);
+        }
+        out.afterStatus = (document.getElementById('syncState').textContent || '').trim();
+        out.pushCountAfter = patches.length;
+        out.lastPayloadHasReview = patches.length > 1 ? patches[patches.length - 1].content.indexOf('自动同步测试') >= 0 : false;
+        out.dirtyAfter = localStorage.getItem('yuc_ln_dirty_v1');
+      } finally {
+        // 断开云同步：否则后面每次保存都会触发自动同步，把后续用例搅乱
+        const rawConfirm = window.confirm;
+        window.confirm = () => true;
+        try { document.getElementById('syncDisconnectBtn').click(); } finally { window.confirm = rawConfirm; }
+        await wake(200);
+        out.afterDisconnectHidden = document.getElementById('syncState').hidden;
+        window.fetch = rawFetch;
+      }
+      return out;
+    })()`);
+    check('云同步成功推送，改动后显示待同步并自动补推',
+      /已同步/.test(syncOk.firstStatus || '') && syncOk.pushCount === 1 &&
+      syncOk.firstPayloadHasPick === true &&
+      /待同步/.test(syncOk.pendingStatus || '') && Number(syncOk.dirtyBadge) > 0 &&
+      /已同步/.test(syncOk.afterStatus || '') && syncOk.pushCountAfter === 2 &&
+      syncOk.lastPayloadHasReview === true && !syncOk.dirtyAfter &&
+      syncOk.afterDisconnectHidden === true,
+      JSON.stringify(syncOk));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
