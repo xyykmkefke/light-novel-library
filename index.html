@@ -8286,20 +8286,8 @@
       { name: '导出 JSON', kind: '数据', run: function () { $('exportBtn').click(); } },
       { name: '键盘快捷键', kind: '帮助', run: function () { $('helpBtn').click(); } },
       { name: '清除全部筛选', kind: '筛选', run: function () {
-        state.q = '';
-        searchEl.value = '';
-        state.kind = 'all';
-        state.genre = 'all';
-        state.sort = 'score';
-        state.status = 'all';
-        state.onlyMine = false;
-        state.highScore = false;
-        state.hideMine = false;
-        state.hideChildren = true;
-        state.showVersions = false;
-        state.showRn = false;
-        syncControls();
-        render();
+        resetAllFilters();
+        toast('已清除全部筛选');
       } }
     ];
   }
@@ -8499,6 +8487,15 @@
       return;
     }
     if (!e.target.closest('#resetFilters')) return;
+    // 「清除筛选」只有这一份实现：空状态里的按钮与命令面板的命令都调它。
+    // 以前命令面板自己抄了一份字段清单，漏了 year / line / fmt / ownedOnly /
+    // includeNovel —— 命令写着「清除全部筛选」，实际仍按 2019 年 + 电子书筛着，
+    // 结果数一个都不变，也不给任何提示（§9.107 C4）。
+    resetAllFilters();
+    toast('已清除筛选条件');
+  });
+
+  function resetAllFilters() {
     state.q = '';
     searchEl.value = '';
     state.year = 'all';
@@ -8511,13 +8508,19 @@
     state.highScore = false;
     state.hideMine = false;
     state.hideChildren = true;
+    state.includeNovel = false;
     state.showVersions = false;
     state.showRn = false;
+    state.fmt = 'all';
+    state.ownedOnly = false;
     renderYears();
     syncControls();
+    // 顺带把重置结果写回 URL 与偏好：其他筛选控件都会这么做，重置不写的话，
+    // 刷新页面会把刚清掉的 q= / y= / ln= 又从 hash 里恢复回来。
+    writeHash();
+    savePrefs();
     render();
-    toast('已清除筛选条件');
-  });
+  }
 
   $('groupBtn').addEventListener('click', function () {
     state.group = !state.group;
