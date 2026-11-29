@@ -1,7 +1,7 @@
 // 数据质量校验：重复 ID、非法日期、评分/卷数越界、题材越界、缓存字段泄漏
 // 用法：node scripts/check-data.mjs
 // 退出码 0 表示数据干净，1 表示存在问题
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { GENRES } from './genres.mjs';
 
@@ -93,11 +93,12 @@ const label = {
   volume: '卷包异常',
   meta: '元信息异常',
   index: '搜索索引与核心不同源',
+  size: '运行时包体积超预算',
 };
 const issues = {
   duplicate: [], date: [], score: [], volumes: [], title: [], id: [],
   genre: [], leak: [], flags: [], kind: [], children: [], extra: [], img: [], source: [], volume: [], meta: [],
-  version: [], split: [], rn: [], splitcore: [], index: [],
+  version: [], split: [], rn: [], splitcore: [], index: [], size: [],
 };
 const seen = new Map();
 const byIdAll = new Map(data.map((x) => [String(x.i), x]));
@@ -129,6 +130,23 @@ function compareIndex(label, pack, expected) {
 compareIndex('全拼', pyf, pyFullIds);
 compareIndex('罗马字', rpy, rpyIds);
 compareIndex('作者', auPack, auIds);
+
+// 运行时包体积预算：按当前体积 +20% 设定，防止拆分架构被悄悄合并或数据无感膨胀
+const SIZE_BUDGET_KB = {
+  lite: 640, rest: 910, ch: 125, extra: 840, volumes: 1900, rn: 3700, au: 255, pyf: 215, rpy: 135,
+};
+const packSizes = [];
+for (const [name, budget] of Object.entries(SIZE_BUDGET_KB)) {
+  const file = path.join(ROOT, 'data', `light-novels-${name}.js`);
+  try {
+    const info = await stat(file);
+    const kb = Math.round(info.size / 1024);
+    packSizes.push(`${name} ${kb}KB`);
+    if (kb > budget) issues.size.push(`${name} ${kb}KB 超预算 ${budget}KB`);
+  } catch {
+    issues.size.push(`${name} 包缺失`);
+  }
+}
 
 data.forEach((x, idx) => {
   const id = Number(x.i);
@@ -401,6 +419,7 @@ console.log(`子卷索引包：${chPack ? Object.keys(chPack).length : 0} 个系
 console.log(`懒加载卷包：${volumes.length} 条；全部条目 ${data.length + volumes.length} 条`);
 console.log(`核心拆包：轻量 ${liteData.length} 条 / 剩余 ${restData.length} 条`);
 console.log(`搜索索引：全拼 ${pyf ? Object.keys(pyf).length : 0} / 罗马字 ${rpy ? Object.keys(rpy).length : 0} / 作者 ${auPack ? Object.keys(auPack).length : 0}`);
+console.log(`运行时包体积：${packSizes.join(' / ')}`);
 console.log(`扩展书目：${rn.length} 个系列 / ${(Number(rnMeta.volumes) || 0)} 卷（RanobeDB，默认隐藏）`);
 console.log(`拆包：详情 ${Object.keys(extra).length} 条 / 封面路径 ${data.filter((x) => x.img && !/^https?:/.test(x.img)).length} 条`);
 
