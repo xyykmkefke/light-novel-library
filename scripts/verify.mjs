@@ -4670,6 +4670,62 @@ async function main() {
       /已移出我的阅读/.test(longPressMenu.toast || ''),
       JSON.stringify(longPressMenu));
 
+    // ---- 筛选 chips：能点掉单个条件，且与「筛选 · N」一致（§9.107 A 组补测）----
+    // chips 是用户撤掉单个条件的唯一入口。此前零断言，而且两处口径本来就不一致：
+    // 书系算进「筛选 · N」却没有 chip，年份有 chip 却不计数 —— 用户可能看到「筛选 · 2」
+    // 但只有一个 chip 能点。本轮把计数与 chip 条件对齐，并在这里锁住。
+    const chipRemove = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      location.hash = 'tab=all';
+      await wake(400);
+      const se = document.getElementById('search');
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(300);
+      // 年份 + 书系各一个条件
+      const yearPill = [...document.querySelectorAll('#years [data-year]')].find((b) => b.dataset.year !== 'all');
+      if (!yearPill) return out;
+      yearPill.click();
+      await wake(300);
+      const sel = document.getElementById('lineFilter');
+      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
+      if (sel.options.length < 2) return out;
+      sel.value = sel.options[1].value;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(400);
+      const chips = () => [...document.querySelectorAll('#filterChips .chip')].map((c) => c.textContent.replace('×', ''));
+      out.chips = chips();
+      out.toggle = (document.getElementById('filterToggle').textContent || '').trim();
+      // 点掉「年份」
+      const yearChip = document.querySelector('#filterChips [data-chip="year"]');
+      out.hasYearChip = !!yearChip;
+      if (yearChip) yearChip.click();
+      await wake(400);
+      out.afterYearChips = chips();
+      out.afterYearToggle = (document.getElementById('filterToggle').textContent || '').trim();
+      out.yearReset = (document.querySelector('#years .pill.active') || {}).dataset?.year;
+      // 点掉「书系」
+      const lineChip = document.querySelector('#filterChips [data-chip="line"]');
+      out.hasLineChip = !!lineChip;
+      if (lineChip) lineChip.click();
+      await wake(400);
+      out.afterLineChips = chips();
+      out.afterLineToggle = (document.getElementById('filterToggle').textContent || '').trim();
+      out.lineReset = sel.value;
+      out.hashNoLn = !/[#&]ln=/.test(location.hash);
+      return out;
+    })()`);
+    check('筛选 chips 可单独移除，且与「筛选 · N」计数一致',
+      chipRemove.hasYearChip === true && chipRemove.hasLineChip === true &&
+      chipRemove.chips.length === 2 && chipRemove.toggle === '筛选 · 2' &&
+      chipRemove.afterYearChips.length === 1 && chipRemove.afterYearToggle === '筛选 · 1' &&
+      chipRemove.yearReset === 'all' &&
+      chipRemove.afterLineChips.length === 0 && chipRemove.afterLineToggle === '筛选' &&
+      chipRemove.lineReset === 'all' && chipRemove.hashNoLn === true,
+      JSON.stringify(chipRemove));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);

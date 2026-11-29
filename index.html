@@ -5865,6 +5865,8 @@
     if (state.sort !== 'score') chips.push({ k: 'sort', label: '排序', v: chipLabel('sort') });
     if (state.status !== 'all') chips.push({ k: 'status', label: '状态', v: STATUS[state.status] || state.status });
     if (state.year !== 'all') chips.push({ k: 'year', label: '年份', v: state.year + ' 年' });
+    // 书系以前算进「筛选 · N」却不出 chip：用户看得到数字、找不到能点掉的入口
+    if (state.line) chips.push({ k: 'line', label: '书系', v: state.line });
     if (!state.hideChildren) chips.push({ k: 'hideChildren', label: '范围', v: '显示系列子卷' });
     if (state.includeNovel) chips.push({ k: 'includeNovel', label: '范围', v: '含一般小说' });
     if (state.showVersions) chips.push({ k: 'showVersions', label: '范围', v: '显示重复版本' });
@@ -5906,6 +5908,10 @@
       state.status = 'all';
     } else if (key === 'year') {
       state.year = 'all';
+    } else if (key === 'line') {
+      state.line = '';
+      var lf = $('lineFilter');
+      if (lf && lf.options.length > 1) lf.value = 'all';
     } else if (key === 'hideChildren') {
       state.hideChildren = true;
     } else if (key === 'includeNovel') {
@@ -6894,8 +6900,11 @@
     $('filters').style.display = state.tab === 'mine' ? 'none' : 'flex';
     $('filterToggle').style.display = state.tab === 'mine' ? 'none' : '';
     // 筛选按钮与「清除筛选」共用一套计数：前者不含状态与搜索，另单独计入排序
+    // 这里必须与 renderChips 的条件一一对应：year 以前有 chip 却不计数，
+    // line 反过来计数却没有 chip —— 用户看到「筛选 · 2」但只有一个 chip 能点（§9.107 复盘）
     var filterCount = (state.kind !== 'all' ? 1 : 0) +
       (state.genre !== 'all' ? 1 : 0) + (state.line ? 1 : 0) +
+      (state.year !== 'all' ? 1 : 0) +
       (state.status !== 'all' ? 1 : 0) + (state.onlyMine ? 1 : 0) +
       (state.highScore ? 1 : 0) + (state.hideMine ? 1 : 0) +
       (!state.hideChildren ? 1 : 0) + (state.includeNovel ? 1 : 0) +
