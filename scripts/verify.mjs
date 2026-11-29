@@ -4587,6 +4587,89 @@ async function main() {
       bulkRemoveUndo.tombstoneCleared === true,
       JSON.stringify(bulkRemoveUndo));
 
+    // ---- 卡片长按菜单：加入 / 改状态 / 移出（§9.107 A 组补测）----
+    // 长按菜单是移动端唯一的状态入口，此前完全没有断言：菜单打开、状态按钮文案、
+    // 当前状态高亮、移出与墓碑，任何一处坏了用户都只能在桌面端绕路。
+    const longPressMenu = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const MINE = 'yuc_ln_mine_v1';
+      const DEL = 'yuc_ln_deleted_v1';
+      const out = {};
+      location.hash = 'tab=all';
+      await wake(500);
+      const se = document.getElementById('search');
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(400);
+      const mine = JSON.parse(localStorage.getItem(MINE) || '{}');
+      const card = [...document.querySelectorAll('.card')].find((c) => !mine[c.dataset.id]);
+      out.hasCard = !!card;
+      if (!card) return out;
+      const id = card.dataset.id;
+      out.id = id;
+      const press = () => {
+        const r = card.getBoundingClientRect();
+        card.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true, pointerType: 'touch', clientX: r.left + 12, clientY: r.top + 12,
+        }));
+      };
+      press();
+      await wake(800);
+      out.opened = document.getElementById('cardMenu').hidden === false;
+      out.opts = [...document.querySelectorAll('#cardMenuOpts [data-status]')].map((b) => b.textContent).join('/');
+      out.title = (document.getElementById('cardMenuTitle').textContent || '').trim();
+      const want = document.querySelector('#cardMenuOpts [data-status="want"]');
+      out.wantLabel = want ? want.textContent : '';
+      if (want) want.click();
+      await wake(400);
+      out.addedStatus = (JSON.parse(localStorage.getItem(MINE) || '{}')[id] || {}).s;
+      out.closedAfterAdd = document.getElementById('cardMenu').hidden === true;
+      // 再次长按：当前状态要高亮，然后改成弃读
+      const card2 = document.querySelector('.card[data-id="' + id + '"]');
+      out.stillInGrid = !!card2;
+      if (card2) {
+        const r2 = card2.getBoundingClientRect();
+        card2.dispatchEvent(new PointerEvent('pointerdown', {
+          bubbles: true, pointerType: 'touch', clientX: r2.left + 12, clientY: r2.top + 12,
+        }));
+        await wake(800);
+        const active = document.querySelector('#cardMenuOpts [data-status].active');
+        out.activeStatus = active ? active.dataset.status : '';
+        out.removeShown = document.getElementById('cardMenuRemove').hidden === false;
+        const drop = document.querySelector('#cardMenuOpts [data-status="drop"]');
+        if (drop) drop.click();
+        await wake(400);
+        out.afterDrop = (JSON.parse(localStorage.getItem(MINE) || '{}')[id] || {}).s;
+        // 第三次长按 → 移出
+        const card3 = document.querySelector('.card[data-id="' + id + '"]');
+        if (card3) {
+          const r3 = card3.getBoundingClientRect();
+          card3.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, pointerType: 'touch', clientX: r3.left + 12, clientY: r3.top + 12,
+          }));
+          await wake(800);
+          const rm = document.getElementById('cardMenuRemove');
+          out.removeBeforeClick = !rm.hidden;
+          rm.click();
+          await wake(500);
+          out.removedFromMine = !(JSON.parse(localStorage.getItem(MINE) || '{}')[id]);
+          out.tombstoned = !!(JSON.parse(localStorage.getItem(DEL) || '{}')[id]);
+          out.toast = (document.getElementById('toast').textContent || '').trim();
+        }
+      }
+      return out;
+    })()`);
+    check('长按菜单能加入、切换状态并移出',
+      longPressMenu.hasCard === true && longPressMenu.opened === true &&
+      /加入 · 想读/.test(longPressMenu.wantLabel || '') &&
+      longPressMenu.addedStatus === 'want' && longPressMenu.closedAfterAdd === true &&
+      longPressMenu.activeStatus === 'want' && longPressMenu.removeShown === true &&
+      longPressMenu.afterDrop === 'drop' &&
+      longPressMenu.removeBeforeClick === true &&
+      longPressMenu.removedFromMine === true && longPressMenu.tombstoned === true &&
+      /已移出我的阅读/.test(longPressMenu.toast || ''),
+      JSON.stringify(longPressMenu));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
