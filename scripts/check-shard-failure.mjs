@@ -137,7 +137,9 @@ async function main() {
   const profile = path.join(os.tmpdir(), 'ln-shard-fail-' + Date.now());
   let child, ws;
   try {
-    child = spawn(browser, ['--headless=new', '--disable-gpu', '--no-first-run',
+    child = spawn(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+    // Edge 在 Windows 上仍会加载内置组件扩展，注入的 content script 会抛异步消息错误；verify 已踩过这个坑
+    '--disable-extensions', '--disable-component-extensions-with-background-pages',
       ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
       `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--window-size=1440,1100', `http://127.0.0.1:${PORT}/`], { stdio: 'ignore' });
     const page = await getPage();
