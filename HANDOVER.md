@@ -2670,6 +2670,20 @@ check-shard-failure、audit-search-coverage、measure-first-screen 三个脚本�
 
 **下一步（留给以后）**：verify 也换成这份 lib 后，四个脚本的启动参数才算真正单一来源；在那之前，新增浏览器脚本请直接引用 lib，不要再复制。
 
+## 9.100 verify 也接入共享启动模块（2026-11-30，内部重构，不升版本）
+
+接 §9.99 的「留给以后」，本轮把最后一个脚本 verify.mjs 也收口到 `scripts/lib/browser.mjs`：
+
+- 删掉 verify 本地的 `listenWithFallback`（35 行）与 `pickFreePort`（13 行），改用 lib 版本；静态服务端口通过 `setPort` 回调写回 `PORT`，CDP 端口沿用 `pickFreePort(BASE_CDP_PORT)`；
+- 删掉 19 行手写的 spawn 参数数组，改为 `launchBrowser(browser, { cdpPort, profile, url })`。原先那段注释里「Windows Edge 内置组件扩展会抛 message channel closed」的来由，lib 的 `BROWSER_ARGS` 处已有同样记录，不再两份；
+- `node:net` / `spawn` 的 import 随之移除，verify 不再直接持有浏览器启动细节。
+
+至此四个浏览器脚本（verify、check-shard-failure、audit-search-coverage、measure-first-screen）的启动参数、端口顺延、CDP 探测都只有一份实现。
+
+验证：verify 278/278；其余五套 check-data 0、test-merge 28/28、check-deploy 22 排除·17 运行时文件·10 数据包、check-shards 27/27、audit-search 17/17、check-docs 通过。check-shards 在机器负载高时出现过一次 22/28 的时序假失败（volumes 失败标志 6s 没等到、rest 16s 没就绪），机器空闲后连跑两次均 27/27，与本次改动无关；`grep spawn(`、`net.createServer` 在 verify 中已为 0。
+
+不改运行时、不升版本、不升 SW。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）

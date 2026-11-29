@@ -734,3 +734,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 新增 scripts/lib/browser.mjs（BROWSER_ARGS / launchBrowser / listenWithFallback / pickFreePort）。
 - check-shards、audit-search、measure-first-screen 改用共享模块，删掉约 90 行重复；verify 暂不动。
 - 验证：27/27、17/17、measure 正常（139ms / 518KB）。
+
+## 69. verify 也接入共享启动模块（2026-11-30，内部重构，不升版本）
+
+- verify.mjs 删掉本地 listenWithFallback（35 行）、pickFreePort（13 行）与 19 行 spawn 参数，改用 scripts/lib/browser.mjs；node:net / spawn import 移除。
+- 四个浏览器脚本的启动参数、端口顺延、CDP 探测至此单一来源。
+- 验证：verify 278/278；check-data 0、test-merge 28/28、check-deploy 22/17/10、check-shards 27/27、audit-search 17/17、check-docs 通过。
+- 备注：check-shards 在机器高负载时出过一次 22/28 时序假失败，空闲后连跑两次 27/27，与改动无关。
