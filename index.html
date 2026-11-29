@@ -7795,7 +7795,9 @@
     if (myMap[id]) {
       var prev = myMap[id];
       delete myMap[id];
-      clearDraft(id);
+      // 不做 clearDraft：草稿是用户手写的内容，移出时静默删掉、撤销又恢复不了，
+      // 等于「撤销」这个承诺不完整。三条移出入口（卡片 / 详情 / 长按菜单与批量）
+      // 现在一致：都不碰草稿；重新加入时按原有规则提示「已恢复未保存草稿」（§9.107 C5）。
       markDeleted(id);
       saveMine();
       render();
@@ -9006,7 +9008,7 @@
     if (!item) return;
     if (myMap[id]) {
       delete myMap[id];
-      clearDraft(id);
+      // 同 toggleMine：移出不删草稿，避免「移除后再加入，草稿无声消失」（§9.107 C5）
       markDeleted(id);
       toast('已移除：' + (item.cn || item.n));
     } else {

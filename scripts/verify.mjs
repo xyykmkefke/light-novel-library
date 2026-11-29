@@ -1404,6 +1404,63 @@ async function main() {
     const draftAfterSave = await cdp.evaluate(`(() => JSON.parse(localStorage.getItem('yuc_ln_draft_v1') || '{}')[${JSON.stringify(pick.id)}])()`);
     check('保存书评后清除草稿', !draftAfterSave);
 
+    // ---- 移出再撤销，草稿必须还在（§9.107 C5）----
+    // 卡片「移出」原来会 clearDraft(id)，而撤销只恢复 myMap[id]：用户写着几百字的
+    // 短评草稿在点「撤销」后永久消失；长按菜单与批量移出又完全不碰草稿，三条路径
+    // 行为不一致。统一成「移出不碰草稿」，撤销因此是完整恢复。
+    const draftUndo = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const KEY = 'yuc_ln_draft_v1';
+      const id = ${JSON.stringify(pick.id)};
+      const readDraft = () => (JSON.parse(localStorage.getItem(KEY) || '{}')[id] || {}).rv || '';
+      const readMine = () => JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}')[id];
+      const out = {};
+      location.hash = 'd=' + id;
+      await wake(300);
+      const el = document.getElementById('reviewShort');
+      el.value = '撤销后应当还在';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(200);
+      location.hash = '';
+      await wake(300);
+      out.before = readDraft();
+      document.querySelector('.tab[data-tab="all"]').click();
+      await wake(400);
+      // 用搜索把这本书精确带到首屏（默认只渲染前 60 张，目标条目多半不在里面）
+      const x = (window.LN_DATA || []).find((v) => String(v.i) === id) || {};
+      const search = document.getElementById('search');
+      search.value = String(x.cn || x.n || '');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(700);
+      const btn = document.querySelector('.card[data-id="' + id + '"] [data-act="toggle"]');
+      out.hasBtn = !!btn;
+      if (!btn) return out;
+      btn.click();
+      await wake(400);
+      out.removed = !readMine();
+      out.draftAfterRemove = readDraft();
+      const undo = document.getElementById('toastAct');
+      out.hasUndo = !!undo;
+      if (undo) undo.click();
+      await wake(400);
+      out.restored = !!readMine();
+      out.draftAfterUndo = readDraft();
+      // 收尾：清搜索、清掉这条草稿，别影响后面的用例
+      search.value = '';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(300);
+      const all = JSON.parse(localStorage.getItem(KEY) || '{}');
+      delete all[id];
+      localStorage.setItem(KEY, JSON.stringify(all));
+      return out;
+    })()`);
+    check('卡片移出再撤销后草稿仍在',
+      draftUndo.hasBtn === true && draftUndo.removed === true &&
+      draftUndo.draftAfterRemove === '撤销后应当还在' &&
+      draftUndo.hasUndo === true && draftUndo.restored === true &&
+      draftUndo.draftAfterUndo === '撤销后应当还在',
+      JSON.stringify(draftUndo));
+
     // ---- 保存书评失败时不能把草稿也清掉 ----
     //
     // 点「保存书评」的代码顺序是：写内存字段 → clearDraft(id) → saveMine()
