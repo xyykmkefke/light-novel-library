@@ -4917,6 +4917,85 @@ async function main() {
       /已恢复默认设置/.test(setAfter.toast || ''),
       JSON.stringify({ before: setBefore, after: setAfter }));
 
+    // ---- 搜索历史（写入/应用/删除/清空）与主题偏好持久化（§9.107 B 组）----
+    const histProbe = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const HIST = 'yuc_ln_hist_v1';
+      const se = document.getElementById('search');
+      const box = document.getElementById('searchHist');
+      const stored = () => JSON.parse(localStorage.getItem(HIST) || '[]');
+      const out = {};
+      // 先走界面清空历史：只删 localStorage 不会清内存里的 searchHist，
+      // 下一次 saveHist 会把旧词原样写回来（本轮第一次就踩到了）
+      se.focus();
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(300);
+      const clear0 = box.querySelector('.hclear');
+      if (clear0) clear0.click();
+      await wake(250);
+      // 两次真实搜索（change 事件即落历史）
+      se.value = '文学少女';
+      se.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(250);
+      se.value = '无职转生';
+      se.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(250);
+      out.stored = stored();
+      // 聚焦空输入 → 历史面板
+      se.focus();
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(350);
+      out.boxHidden = box.hidden;
+      out.items = [...box.querySelectorAll('.hchip')].map((b) => b.dataset.q);
+      // 点历史词 → 应用为查询
+      const chip = box.querySelector('.hchip');
+      if (chip) chip.click();
+      await wake(400);
+      out.applied = se.value;
+      // 删除另一条
+      se.focus();
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(350);
+      const del = box.querySelector('.hdel');
+      out.delQ = del ? del.dataset.del : '';
+      if (del) del.click();
+      await wake(300);
+      out.afterDel = stored();
+      // 清空
+      se.focus();
+      se.value = '';
+      se.dispatchEvent(new Event('input', { bubbles: true }));
+      await wake(350);
+      const clr = box.querySelector('.hclear');
+      if (clr) clr.click();
+      await wake(300);
+      out.afterClear = stored();
+      out.boxHiddenAfterClear = box.hidden;
+      se.blur();
+      // 主题：切换后必须写进偏好
+      out.themeBefore = document.documentElement.getAttribute('data-theme');
+      document.getElementById('themeBtn').click();
+      await wake(350);
+      out.themeAfter = document.documentElement.getAttribute('data-theme');
+      try { out.prefs = JSON.parse(localStorage.getItem('yuc_ln_prefs_v1') || 'null'); } catch (e) { out.prefs = null; }
+      return out;
+    })()`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await sleep(400);
+    const themeReload = await cdp.evaluate(`(() => document.documentElement.getAttribute('data-theme'))()`);
+    check('搜索历史可写入/应用/删除/清空，主题刷新后保持',
+      JSON.stringify(histProbe.stored) === '["无职转生","文学少女"]' &&
+      histProbe.boxHidden === false && JSON.stringify(histProbe.items) === '["无职转生","文学少女"]' &&
+      histProbe.applied === '无职转生' &&
+      histProbe.afterDel?.length === 1 && histProbe.afterDel.indexOf(histProbe.delQ) < 0 &&
+      histProbe.afterClear?.length === 0 && histProbe.boxHiddenAfterClear === true &&
+      histProbe.themeAfter !== histProbe.themeBefore &&
+      histProbe.prefs?.t === histProbe.themeAfter && themeReload === histProbe.themeAfter,
+      JSON.stringify({ hist: histProbe, themeReload }));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
