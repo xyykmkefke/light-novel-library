@@ -4873,6 +4873,50 @@ async function main() {
       /有 5 处改动待备份/.test(backupHint.hintAtThreshold || ''),
       JSON.stringify(backupHint));
 
+    // ---- 设置项（字号/密度/动效）与刷新后的持久化（§9.107 B 组）----
+    // 此前只断言过 data-font 一次，密度、动效、刷新后保持、恢复默认都没覆盖：
+    // 这类偏好一旦不落盘，用户每次打开都要重设一遍，而且看不出是「没保存」。
+    const setBefore = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const root = document.documentElement;
+      const out = {};
+      document.querySelector('[data-more="settings"]').click();
+      await wake(200);
+      document.querySelector('#fontSeg [data-font="lg"]').click();
+      await wake(150);
+      document.querySelector('[data-density="compact"]').click();
+      await wake(150);
+      document.querySelector('[data-motion="reduce"]').click();
+      await wake(200);
+      out.attrs = { font: root.getAttribute('data-font'), density: root.getAttribute('data-density'), motion: root.getAttribute('data-motion') };
+      try { out.stored = JSON.parse(localStorage.getItem('yuc_ln_settings_v1') || 'null'); } catch (e) { out.stored = null; }
+      return out;
+    })()`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await sleep(400);
+    const setAfter = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const root = document.documentElement;
+      const out = {};
+      out.attrs = { font: root.getAttribute('data-font'), density: root.getAttribute('data-density'), motion: root.getAttribute('data-motion') };
+      document.querySelector('[data-more="settings"]').click();
+      await wake(200);
+      document.getElementById('settingsReset').click();
+      await wake(300);
+      out.afterReset = { font: root.getAttribute('data-font'), density: root.getAttribute('data-density'), motion: root.getAttribute('data-motion') };
+      try { out.storedAfterReset = JSON.parse(localStorage.getItem('yuc_ln_settings_v1') || 'null'); } catch (e) { out.storedAfterReset = null; }
+      out.toast = (document.getElementById('toast').textContent || '').trim();
+      return out;
+    })()`);
+    check('设置项落盘、刷新后保持，恢复默认生效',
+      setBefore.attrs?.font === 'lg' && setBefore.attrs?.density === 'compact' && setBefore.attrs?.motion === 'reduce' &&
+      setBefore.stored?.font === 'lg' && setBefore.stored?.density === 'compact' && setBefore.stored?.motion === 'reduce' &&
+      setAfter.attrs?.font === 'lg' && setAfter.attrs?.density === 'compact' && setAfter.attrs?.motion === 'reduce' &&
+      setAfter.afterReset?.font === 'md' && setAfter.afterReset?.density === 'std' && setAfter.afterReset?.motion === 'system' &&
+      setAfter.storedAfterReset?.font === 'md' &&
+      /已恢复默认设置/.test(setAfter.toast || ''),
+      JSON.stringify({ before: setBefore, after: setAfter }));
+
     // ---- 离线 ----
     const swReady = await cdp.evaluate(`navigator.serviceWorker.ready.then(() => true).catch(() => false)`);
     check('Service Worker 已激活', swReady === true);
