@@ -6176,9 +6176,17 @@
   }
 
   function saveGoal(goal) {
+    // 返回是否真的写进去了。以前这里静默吞掉异常，调用方照样弹「已设为 N 本」，
+    // 紧接着 renderStatsPage() 又从磁盘读回 0 —— 用户以为设好了，其实没有，
+    // 而且连「存储满」横幅都不弹（§9.107 C2）。
     try {
       localStorage.setItem(GOAL_KEY, JSON.stringify({ year: goal.year, target: goal.target }));
-    } catch (e) { /* 忽略隐私模式写入失败 */ }
+      clearStoreFailure(GOAL_KEY);
+      return true;
+    } catch (e) {
+      reportStoreFailure(e, GOAL_KEY);
+      return false;
+    }
   }
 
   // 阅读打卡：按本地自然日记录「今天有读过」的日期，用于连续天数统计
@@ -6789,9 +6797,11 @@
     if (act.dataset.stats === 'goal') {
       var input = $('goalInput');
       var target = Math.max(0, Math.min(999, Math.round(Number(input && input.value) || 0)));
-      saveGoal({ year: new Date().getFullYear(), target: target });
+      var saved = saveGoal({ year: new Date().getFullYear(), target: target });
       renderStatsPage();
-      toast(target ? '年度目标已设为 ' + target + ' 本' : '已清除年度目标');
+      // 写失败时由 reportStoreFailure 弹横幅说明，这里不能再报「已设为」——
+      // 否则用户看到的是「成功」，进度条却回到 0（§9.107 C2）
+      if (saved) toast(target ? '年度目标已设为 ' + target + ' 本' : '已清除年度目标');
     }
   });
 

@@ -2130,6 +2130,49 @@ async function main() {
     await sleep(250);
     const goalStored = await cdp.evaluate(`(() => JSON.parse(localStorage.getItem('yuc_ln_goal_v1') || '{}'))()`);
     check('年度目标写入本地', Number(goalStored.target) === 12, JSON.stringify(goalStored));
+    // ---- 目标写不进去时不能谎报成功（§9.107 C2）----
+    // saveGoal 原来静默吞异常、调用方无条件弹「已设为 N 本」，随后又从磁盘读回 0，
+    // 连「存储满」横幅都不弹。这里只拦 GOAL_KEY 一次，验证：值没变、不出现成功提示、
+    // 横幅要出现；随后恢复写入并重设，横幅要收起。
+    const goalFail = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const KEY = 'yuc_ln_goal_v1';
+      const rawSet = Storage.prototype.setItem;
+      const out = {};
+      out.before = (JSON.parse(localStorage.getItem(KEY) || '{}').target) || 0;
+      Storage.prototype.setItem = function (k) {
+        if (String(k) === KEY) {
+          const err = new Error('QuotaExceededError simulated');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        return rawSet.apply(this, arguments);
+      };
+      try {
+        document.getElementById('goalInput').value = '30';
+        const toastEl = document.getElementById('toast');
+        toastEl.textContent = '';
+        document.querySelector('#statsPanel [data-stats="goal"]').click();
+        await wake(300);
+        out.toast = (toastEl.textContent || '').trim();
+        out.warnShown = document.getElementById('storageWarn').hidden === false;
+      } finally {
+        Storage.prototype.setItem = rawSet;
+      }
+      out.afterFail = (JSON.parse(localStorage.getItem(KEY) || '{}').target) || 0;
+      // 恢复后重设同一个值：横幅应随之收起
+      document.getElementById('goalInput').value = '12';
+      document.querySelector('#statsPanel [data-stats="goal"]').click();
+      await wake(300);
+      out.warnAfterRecover = document.getElementById('storageWarn').hidden;
+      out.afterRecover = (JSON.parse(localStorage.getItem(KEY) || '{}').target) || 0;
+      return out;
+    })()`);
+    check('年度目标写失败不谎报成功，且横幅说明原因',
+      goalFail.before === 12 && goalFail.afterFail === 12 &&
+      !/已设为/.test(goalFail.toast || '') && goalFail.warnShown === true &&
+      goalFail.warnAfterRecover === true && goalFail.afterRecover === 12,
+      JSON.stringify(goalFail));
     check('年度目标显示节奏',
       /节奏：/.test(await cdp.evaluate(`(() => document.getElementById('statsPanel').textContent)()`)) &&
       /(领先|落后|正好按时)/.test(await cdp.evaluate(`(() => document.getElementById('statsPanel').textContent)()`)));
