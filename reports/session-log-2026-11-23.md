@@ -698,3 +698,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 新增 check-docs（npm run check-docs，接 CI）：从数据算 13 组事实，核对 README/HANDOVER 的规模、字段覆盖、ISBN、版本与 SW 名。
 - 反向验证：README 5388 改 5377 → FAIL「应含 5388 条核心数据」；还原 → 通过。
 - 只查当前状态区与数据章节，历史章节的旧数字故意不查。
+
+## 63. 浏览器启动参数对齐（2026-11-30，验收脚本一致性，不升版本）
+
+- check-shards 与 audit-search 补上 --disable-extensions / --disable-component-extensions-with-background-pages / --hide-scrollbars，与 verify 对齐。
+- 两者目前不查 JS 异常所以不发作，但一旦加该断言就会变假失败；本轮提前消掉漂移。
+- 验证：check-shards 27/27、audit-search 17/17。

@@ -2606,6 +2606,16 @@ v1.26.1 那次改文档时，HANDOVER 从头部到 §9.82 整份被复制了一�
 
 **边界**：它只核对「有明确数字的事实」，不校验叙述性文字；历史章节里的旧数字（如 v1.25.0 条目里的 5076）故意不查，只查当前状态区与数据章节。
 
+## 9.94 浏览器启动参数对齐（2026-11-30，验收脚本一致性，不升版本）
+
+`verify` 早就写明：Windows 上 Edge 即使全新 profile 也会加载内置组件扩展，content script 抛「listener indicated an asynchronous response … message channel closed」，会被误判成页面缺陷，所以必须带 `--disable-extensions` 与 `--disable-component-extensions-with-background-pages`（2026-11-27 实测未加时报 3 条假错误）。
+
+但 `check-shard-failure.mjs` 与 `audit-search-coverage.mjs` 的启动参数一直没跟上——它们目前不校验「无 JS 异常」，所以这个缺陷暂时不发作；一旦将来给它们加一条控制台/异常断言，就会立刻变成假失败，而且排查方向会被引到产品代码上。
+
+本轮把两个脚本的启动参数补齐（同时补 `--hide-scrollbars`，与 verify 一致）。验证：`check-shards` 27/27、`audit-search` 17/17 仍全绿。
+
+**教训**：三个脚本各自复制一份浏览器启动参数，就是这样漂移的；参数正确性靠「记得同步」不可靠，将来若再新增第四个脚本，要么复用同一份常量，要么在 CI 里断言每个 spawn 都包含这组防呆参数。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
