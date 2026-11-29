@@ -2646,6 +2646,16 @@ check-deploy 一直只校验「运行时文件存在、没被排除、页面/SW 
 
 反向验证两条：把 ./data/light-novels-ch.js 从 SHELL 删掉 → FAIL「运行时文件未进 SW 预缓存：data/light-novels-ch.js」；把 ./data/light-novels-rn.js 加进 SHELL → FAIL「按需加载的分片不应进预缓存：data/light-novels-rn.js」；两次都还原后通过。
 
+## 9.98 端口兜底补齐到另外两个验收脚本（2026-11-30，内部质量，不升版本）
+
+verify 早就处理过「端口被占用」：静态服务 8810 起顺延、CDP 端口先探空闲再用。但 check-shard-failure（8801/9351）与 audit-search-coverage（8821/9381）一直用固定端口，而且 startServer 把 listen 包在 Promise 里——端口被残留浏览器或上次的进程占用时，listen 直接 EADDRINUSE，Promise 永远不 resolve，表现为脚本卡死，看起来像「浏览器起不来」。
+
+本轮把 verify 的两个函数（listenWithFallback / pickFreePort）搬进这两个脚本：静态服务从基线端口向后找 12 个，CDP 端口先探测再传给浏览器。
+
+验证：正常跑 check-shards 27/27、audit-search 17/17；再人为占用 8801 后跑 check-shards，仍然 27/27（实际落到 8802），说明兜底真的生效。
+
+**教训**：三个脚本各自实现启动流程，就是会漂移——verify 修过的坑（端口占用）在另外两个里原样存在了一年。真要彻底解决，应该把「静态服务 + 浏览器 + CDP」抽成共享模块；本轮先补齐行为，重构留到下次动这三个脚本时一起做。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）

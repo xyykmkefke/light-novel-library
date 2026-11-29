@@ -722,3 +722,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - check-deploy 新增：LAZY_RUNTIME（rest/volumes/rn/au/pyf/rpy）不得进 SHELL，其余运行时文件必须在 SHELL，SHELL 不得含非运行时路径。
 - 反向验证：删 ch → 「未进 SW 预缓存」FAIL；加 rn → 「不应进预缓存」FAIL；还原后通过。
 - 不改运行时、不升版本。
+
+## 67. 端口兜底补齐（2026-11-30，内部质量，不升版本）
+
+- check-shards / audit-search 补上 verify 已有的 listenWithFallback + pickFreePort；端口被占用不再卡死。
+- 验证：正常 27/27、17/17；占用 8801 后 check-shards 仍 27/27（落到 8802）。
+- 不改运行时、不升版本；记得后续把启动流程抽成共享模块。
