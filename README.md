@@ -2,7 +2,9 @@
 
 本地优先的轻小说浏览与阅读记录 PWA。内置 Bangumi「轻小说」与「小说」标签合并去重后 5388 条核心数据，另从系列关联补入 7983 卷懒加载卷包，合计 13371 条；其中 897 条为仅「小说」标签的一般小说，默认隐藏。另接入 RanobeDB 扩展书目 8487 个系列（≥2 卷，31254 卷），默认隐藏、按需加载。通过 openBD 补入 3700 个单册 ISBN、1053 个系列首卷 ISBN、4200 条日文版发售日，并用 RanobeDB 补系列首卷 ISBN 与缺失卷。无账号、无后端。
 
-状态：**v1.27.1 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278 项 + 全量搜索审计 17 项 + 分片失败回归 28 项）
+状态：**v1.27.2 已完成**（数据、页面、书评、统计、云同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 282 项 + 全量搜索审计 17 项 + 分片失败回归 28 项）
+
+v1.27.2：四处用户可见缺陷——保存/套用视图会静默丢掉「书系」筛选；命令面板「清除全部筛选」漏清年份/书系/格式/藏书/一般小说；年度目标写入失败仍报「已设为 N 本」；「移出我的阅读」会删掉书评草稿且撤销不恢复。以上均补了对应断言（验收 278 → 282 项）。
 
 v1.27.1：字段包（作者/出版社/书系）加载失败后点「导出 CSV / Markdown」会让标签页卡死——旧写法在失败态下自我点击、微任务自旋；改为只等一次，失败也照常导出并在提示里说明相关列为空，另补一条回归断言（check-shards 27 → 28 项）。
 
@@ -255,7 +257,7 @@ npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条�
 
 ## 本地存储
 
-同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v83`。
+同源部署下所有键均带 `yuc_ln_` 前缀：`yuc_ln_mine_v1`、`yuc_ln_prefs_v1`、`yuc_ln_hist_v1`、`yuc_ln_deleted_v1`、`yuc_ln_settings_v1`、`yuc_ln_gist_v1`、`yuc_ln_backup_v1`、`yuc_ln_dirty_v1`、`yuc_ln_backup_warn_v1`、`yuc_ln_views_v1`、`yuc_ln_goal_v1`、`yuc_ln_draft_v1`、`yuc_ln_days_v1`、`yuc_ln_synclog_v1`、`yuc_ln_meta_v1`；Service Worker 缓存名 `yuc-ln-shell-v84`。
 
 ## 搜索支持的写法
 
