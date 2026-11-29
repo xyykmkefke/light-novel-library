@@ -136,13 +136,10 @@ if (dm) {
 // 而对应提交全在 11-29），后来每轮都得重新推理一遍「今天到底是哪天」。
 // 硬线只有一条：章节日期不得晚于 HEAD 提交日期。历史日期写早了不管，
 // 只有「未来日期」这种笔误当场红。
-// 必须用 iso-strict 取「作者本地日期」：--date=short 会按**运行机器的时区**渲染，
-// CI 是 UTC，于是 00:05 +0800 的提交在那边算成前一天，凡是当天第一条提交都会被误判
-// （2026-11-30 本仓库自己的 §9.118 就这么被拦下过一次）。
-const headDate = ((spawnSync('git', ['log', '-1', '--format=%ad', '--date=iso-strict'], {
+const headDate = (spawnSync('git', ['log', '-1', '--format=%ad', '--date=short'], {
   cwd: ROOT,
   encoding: 'utf8',
-}).stdout || '').trim() || '').slice(0, 10);
+}).stdout || '').trim();
 if (/^\d{4}-\d{2}-\d{2}$/.test(headDate)) {
   const dated = [...handover.matchAll(/^## 9\.(\d+) .*?（(\d{4}-\d{2}-\d{2})/gm)];
   const future = dated.filter((m) => m[2] > headDate);
