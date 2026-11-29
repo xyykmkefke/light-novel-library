@@ -2941,6 +2941,19 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 验收：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时文件 / 10 数据包、check-shards 28/28、audit-search 17/17、verify 285/285、check-docs（v1.27.3、`yuc-ln-shell-v85`）。五处版本 1.27.2 → **1.27.3**，SW `yuc-ln-shell-v84` → **v85**。
 
+## 9.118 补测卡片长按菜单（2026-11-30，测试覆盖，不升版本）
+
+审计 A 组第三条：长按菜单是移动端唯一的状态入口（`pointerdown` 600ms → `openCardMenu`），此前零断言。用例走真实事件：派发 `pointerType: 'touch'` 的 `pointerdown` 并等 800ms，然后：
+
+1. 菜单打开，状态按钮初始文案是「加入 · 想读」（未收藏时）；
+2. 点「想读」→ 本地记录 `s === 'want'`，菜单收起；
+3. 再次长按 → 当前状态按钮带 `.active`、「移出」按钮出现 → 点「弃读」→ `s === 'drop'`；
+4. 第三次长按 → 点「移出我的阅读」→ 记录消失、写入墓碑、toast 说明。
+
+验证：verify **286/286**（整轮一次通过）。
+
+**待办（下次发版时做）**：验收项数 285 → **286**（README 第 5 行、HANDOVER 第 4 行、§10.1 第 3 条、§11 交接提示词），SW 换下一个版本号。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
