@@ -710,3 +710,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 新增 scripts/args.mjs：未声明的 --flag 直接 exit 2，避免拼错后静默跑默认模式（如 enrich-ndl --mod=dates 变成跑 ISBN/文库）。
 - 八个发请求的脚本接入；验证：--mod → 未知参数 + exit 2；正常参数仍可跑；冒烟产生的 fills 改动已还原。
 - 不改运行时、不升版本；check-data 0、check-docs 通过、check-deploy 通过。
+
+## 65. 文档包体积纳入对账（2026-11-30，文档质量，不升版本）
+
+- README「文件」行已有 4 处漂移：rest 739→740、ch gzip 35→36、extra 684→685、volumes gzip 306→305。
+- check-docs 新增 6 个包的 raw 体积断言（KB 精确 / MB 两位或一位小数）；gzip 不做硬断言（随 zlib 版本变化）。
+- 反向验证：rest 写 739 → FAIL「应为 740 KB」；还原通过。
