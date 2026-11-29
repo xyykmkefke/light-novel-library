@@ -414,27 +414,8 @@ async function main() {
     }
   }
 
-  // 与轻小说系列有关联的条目仍按轻小说处理，避免系列子卷被默认隐藏
-  const lnRelated = new Set();
-  for (const [parentId, rels] of relations.entries()) {
-    if (!lnIds.has(String(parentId))) continue;
-    for (const rel of Array.isArray(rels) ? rels : []) {
-      if (String(rel?.relation || '').trim() !== '单行本') continue;
-      if (rel?.type != null && Number(rel.type) !== 1) continue;
-      lnRelated.add(String(rel.id));
-    }
-  }
-  let adjusted = 0;
-  all.forEach((item) => {
-    if (!item.gn) return;
-    const rels = relations.get(String(item.i)) || [];
-    const hasLnChild = rels.some((rel) => lnIds.has(String(rel?.id)));
-    if (lnRelated.has(String(item.i)) || hasLnChild) {
-      delete item.gn;
-      adjusted += 1;
-    }
-  });
-  if (adjusted) console.log(`系列关联修正：${adjusted} 条一般小说随系列保留为轻小说`);
+  // 与轻小说系列有关联的条目改按轻小说处理：统一在 clean-series 的 buildData 里做（adjustGeneralFlags），
+  // 这里不再重复一遍——两处各跑一次会让同一条日志出现两次，也容易出现两处规则漂移。
 
   metaInfo.total = all.length;
   metaInfo.general = all.filter((x) => x.gn).length;
