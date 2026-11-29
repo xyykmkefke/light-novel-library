@@ -2728,6 +2728,21 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 验证：verify 278/278。
 
+## 9.104 §10.1 的部署边界计数纳入 check-docs（2026-11-29，门禁，不升版本）
+
+`check-deploy` 通过时打印「N 项排除，N 个运行时文件，N 个运行时数据包」，这三个数也抄在 §10.1 的验收清单里，但从来没有门禁对账。实际已经漂了：第 3 条写着「21 项排除」，第 9 条写着「22 项排除」，而 `check-deploy` 当时输出就是 22。会漂的原因很直白——排除项从 21 涨到 22 那次，只改了脚本与第 9 条，第 3 条没人回头看。
+
+`check-docs` 现在直接 `spawnSync` 跑一遍 `check-deploy`，用它的汇总行做单一来源（不把 `_config.yml` 的解析逻辑再抄一份），然后对账 §10.1 两处措辞：
+
+- 第 3 条 `N 项排除 / N 个运行时文件 / N 个运行时数据包`；
+- 第 9 条 `校验 N 项排除、N 个运行时文件（其中 N 个数据包）`。
+
+历史条目（§9.x 里的「21 项排除 / 17 个运行时文件 / 10 个数据包」）措辞不同，不会误伤——那些是当时的真实记录，不该改。本轮把第 3 条的 21 改成 22，其余历史条目保持原样。
+
+反向验证：改完文档前先跑 `check-docs`，确实精确报「HANDOVER §10.1 部署边界（第 3 条）：应含「22 项排除 / …」」；改完后通过。
+
+验证：check-docs 通过（内部已跑 check-deploy）、check-data 0、test-merge 28/28。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
@@ -2784,7 +2799,7 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（21 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 276/276、`check-shards` 27/27、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 276/276、`check-shards` 27/27、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
