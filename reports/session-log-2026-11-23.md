@@ -647,3 +647,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 实测 73 条只命中 1 条（1.4%），收益不足一轮发布，`ndl-date-fills.json` 回退到 44 条。
 - 结论：日期线收尾；脚本保留回退逻辑。对照：ISBN 反查日期 69%、文库 5%、标题日期 1.4%。
 - 不改运行时、不升版本；check-data / test-merge / check-deploy 复核。
+
+## 55. 运行时包体积预算（2026-11-30，内部质量，不升版本）
+
+- `check-data` 新增 9 个运行时包的体积预算（当前 +20%），超预算 FAIL 并打印实际值；摘要固定输出一行体积。
+- 反向验证：lite 预算改 100KB → FAIL；恢复 → 0。
+- 不改运行时、不升版本；test-merge / check-deploy 复核。
