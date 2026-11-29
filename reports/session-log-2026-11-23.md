@@ -692,3 +692,9 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - check-data 新增：四个 fills 文件的 ID 必须存在于核心 ∪ 卷包。
 - 首跑抓到 volume-fills 里 22 个已消失的卷 ID，已删除（7999→7977）；反向验证：注入 999999999 → FAIL，还原 → 0。
 - 不改运行时、不升版本；check-deploy / test-merge 复核。
+
+## 62. 文档数字对账进 CI（2026-11-30，文档质量，不升版本）
+
+- 新增 check-docs（npm run check-docs，接 CI）：从数据算 13 组事实，核对 README/HANDOVER 的规模、字段覆盖、ISBN、版本与 SW 名。
+- 反向验证：README 5388 改 5377 → FAIL「应含 5388 条核心数据」；还原 → 通过。
+- 只查当前状态区与数据章节，历史章节的旧数字故意不查。

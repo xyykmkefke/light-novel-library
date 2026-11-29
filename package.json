@@ -29,7 +29,8 @@
     "enrich-ndl": "node scripts/enrich-ndl.mjs",
     "check-shards": "node scripts/check-shard-failure.mjs",
     "audit-cn": "node scripts/audit-cn-coverage.mjs",
-    "measure-first-screen": "node scripts/measure-first-screen.mjs"
+    "measure-first-screen": "node scripts/measure-first-screen.mjs",
+    "check-docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "opencc-js": "^1.4.2",
