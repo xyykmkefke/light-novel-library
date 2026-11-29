@@ -324,7 +324,8 @@ Object.keys(extra).forEach((id) => {
     if ((key === 'isbn' || key === 'fisbn') && !validIsbn13(fields[key])) {
       issues.extra.push(`${id}:${key} 校验失败 ${fields[key]}`);
     }
-    if (key === 'jd' && !/^\d{4}(-\d{2}){0,2}$/.test(fields[key])) issues.extra.push(`${id}:日文版日期异常 ${fields[key]}`);
+    // 日文版首发与核心发售日同一套日历校验：只查格式会放过 2019-02-30 这类越界日期
+    if (key === 'jd' && !validDate(fields[key])) issues.extra.push(`${id}:日文版日期异常 ${fields[key]}`);
   });
 });
 if (!extraMatch) issues.extra.push('未找到 window.LN_EXTRA');
