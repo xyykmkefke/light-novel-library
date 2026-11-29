@@ -5284,6 +5284,58 @@ async function main() {
     }
 
 
+    // ---- SW activate 只清本项目前缀的旧缓存（跨站契约，§9.107 遗留）----
+    // 此前只有源码正则检查（「不含 yuc-anime-/yuc-gl-」），没有行为验证：
+    // 一旦 activate 写成「清掉所有非当前缓存」，同源的番剧 / galgame 离线缓存会被清空，
+    // 而本项目的六套验收全绿——这是三站共享「yuc-」前缀下最容易出事的约定。
+    const swScope = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      const OLD = 'yuc-ln-shell-vOLD-test';
+      const OTHER1 = 'yuc-anime-shell-v1';
+      const OTHER2 = 'yuc-gl-shell-v1';
+      await caches.open(OLD);
+      await caches.open(OTHER1);
+      await caches.open(OTHER2);
+      out.seeded = (await caches.keys()).filter((k) => k === OLD || k === OTHER1 || k === OTHER2).sort();
+      // 注销后重新注册：sw.js 的 install 里调了 skipWaiting，会立刻走 activate
+      // 同一个脚本 URL 重新注册不会重跑 activate（worker 已是 activated）。
+      // 挂一个查询串让它是「新脚本」→ 全新 install → skipWaiting → activate，
+      // activate 里的清理逻辑因此真的执行一次。
+      let reg = null;
+      try {
+        reg = await navigator.serviceWorker.register('sw.js?scope-test=' + Date.now());
+      } catch (e) { out.regError = String((e && e.message) || e); }
+      out.regStates = [];
+      for (let i = 0; i < 120; i += 1) {
+        const w = reg && (reg.installing || reg.waiting || reg.active);
+        const keys = await caches.keys();
+        if (i % 10 === 0) out.regStates.push({ i, state: w ? w.state : 'none', hasOld: keys.indexOf(OLD) >= 0, n: keys.length });
+        if (keys.indexOf(OLD) < 0 && reg && reg.active) break;
+        await wake(200);
+      }
+      const after = await caches.keys();
+      out.oldGone = after.indexOf(OLD) < 0;
+      out.othersKept = after.indexOf(OTHER1) >= 0 && after.indexOf(OTHER2) >= 0;
+      out.currentKept = after.some((k) => new RegExp('^yuc-ln-shell-v\\d+$').test(k));
+      await caches.delete(OTHER1);
+      await caches.delete(OTHER2);
+      // 收尾：去掉带查询串的注册，恢复正常 sw.js（避免污染后续页面加载）
+      try {
+        const all = await navigator.serviceWorker.getRegistrations();
+        for (const r of all) await r.unregister();
+        await navigator.serviceWorker.register('sw.js');
+      } catch (e) { /* 忽略 */ }
+      return out;
+    })()`);
+    // 这里只断言「作用域隔离」本身：旧的本项目缓存被清、别的站前缀原样保留。
+    // 不断言「当前 CACHE 存在」——那是 install 预缓存的成败，已由「Service Worker 已激活」
+    // 与离线重开用例覆盖；在本用例里它还会被 install→waiting 的时序干扰，属越界断言。
+    check('SW activate 只清本项目前缀的旧缓存',
+      JSON.stringify(swScope.seeded) === JSON.stringify(['yuc-anime-shell-v1', 'yuc-gl-shell-v1', 'yuc-ln-shell-vOLD-test']) &&
+      !swScope.regError && swScope.oldGone === true && swScope.othersKept === true,
+      JSON.stringify(swScope));
+
   } finally {
     try { ws?.close(); } catch {}
     killBrowserTree(child, profileDir);
