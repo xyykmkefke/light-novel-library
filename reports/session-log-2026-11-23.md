@@ -673,3 +673,10 @@ section 10 判据 `!/-/.test(it.rpyFull)`，而 `rpyFull` 构建时已被 `.repl
 - 删掉 fetch-books 里与 buildData`adjustGeneralFlags` 重复的那份规则，日志由两条变一条。
 - 等价性验证：删除前后各跑一次 fetch（全缓存），LN_META 均为 5388 / 一般小说 897 / 卷包 7983。
 - 重跑产物不提交，已还原 data/；check-data 0、test-merge 28/28、check-deploy 通过。
+
+## 59. 维护巡检与 Pages 卡住处置（2026-11-30，无版本变更）
+
+- 六套全绿：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时 / 10 数据包、check-shards 27/27、audit-search 17/17、verify 278/278；线上 1.27.0 / v82 / 5388。
+- Pages 构建卡在 building ~25 分钟后 errored，重新 POST /pages/builds 后 built；站点 200、内容未受影响（该 commit 仅文档/工具）。
+- 处置结论：看 updated_at 是否还在动，超 10 分钟不动再重触发一次，不要连续刷。
+- README 开发命令补 measure-first-screen。

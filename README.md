@@ -226,6 +226,7 @@ npm run fill-cn       # 回查缺失中文名（RanobeDB 繁中标题 + Bangumi 
 npm run enrich-ndl    # 用 NDL Search 补 ISBN / 文库名（需本机代理，--proxy= 可清空）
 npm run enrich-ndl -- --mode=dates # 用 NDL ISBN 反查补核心缺失发售日（写入 data/ndl-date-fills.json）
 npm run audit-cn     # 中文名缺口分层诊断（离线，读搜索结果缓存，不联网）
+npm run measure-first-screen # 首屏性能实测（headless，只读，--json 输出结构化结果）
 npm run find-isbn     # 用 RanobeDB 补单册 / 系列首卷 ISBN（每 20 条写回，可中断续跑）
 npm run fill-volumes  # 用 RanobeDB 补现有系列缺失卷（可重复运行，增量生成）
 npm run build-rn      # 生成 RanobeDB 扩展书目（≥2 卷，默认隐藏）

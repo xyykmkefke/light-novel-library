@@ -2567,6 +2567,15 @@ v1.26.1 那次改文档时，HANDOVER 从头部到 §9.82 整份被复制了一�
 
 **教训**：同一规则写两遍时，「两处都跑」看起来只是多打一行日志，实际是把一致性押在「两边永远改得一样」上；能用一次调用覆盖的，就不要留第二份实现。
 
+## 9.90 维护巡检：六套全绿，Pages 卡住一次（2026-11-30，无版本变更）
+
+例行巡检（不改运行时）：
+
+- 六套：check-data 0、test-merge 28/28、check-deploy 通过（22 排除 / 17 运行时 / 10 数据包）、check-shards 27/27、audit-search 17/17、verify 278/278；线上 1.27.0 / SW v82 / 5388 条。
+- 发现一次 **Pages 构建卡住**：Git Data API 推送后手动触发的构建（commit `e87fc00`，只有文档与工具变更）在 `building` 状态停了约 25 分钟，随后转为 `errored: Page build failed`，对应的 pages-build-deployment Actions run 直接报「workflow file issue」且 jobs 为空。**再 POST 一次 /pages/builds 就正常构建完成**（`built`），站点与运行时内容都没受影响（该 commit 不含部署文件）。
+- 操作结论：Pages 卡住时不要连续重试刷屏，先看 `GET /pages/builds` 的 `updated_at` 是否还在动；超过 ~10 分钟不动就重触发一次，通常第二次会成功。这类失败只在「API 推送 + 手动触发」组合下出现，正常 push 事件触发的构建未复现。
+- 文档：README 开发命令补上 `npm run measure-first-screen`。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
