@@ -2715,6 +2715,19 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 验证：`node --check scripts/gh-push.mjs` 通过；本次推送后只等自动 run，不再手动 dispatch。
 
+## 9.103 离线重开用例也不再猜时长（2026-11-29，测试稳健性，不升版本）
+
+§9.101 留的尾巴：`verify` 的「离线重开仍可浏览全库」是 `Page.reload` 后固定 `sleep(1200)`、调 `__lnLoadRest()` 再固定 `sleep(1200)`，然后一次性读 `cards` / `rest` / `data`。离线时资源全靠 SW 从缓存喂，快慢不可控，机器一忙就会读到渲染前的 0 张卡或未就绪的 rest。
+
+改成两个有上限的条件等待（各最多 5s）：
+
+- 先等 `document.querySelectorAll('.card').length > 0`；
+- 再 `__lnLoadRest()`，然后等 `__LN_REST_READY === true`（该标志只在 rest 合并进 `LN_DATA` 之后才置真）。
+
+断言一字未改：仍是 `cards > 0 && rest === true && data === metaCount`——离线真的坏了就是 `cards=0` / `rest=false`，照样红。新增的 `waitUntil(expr, {tries, interval})` 只有这两个用处，没有顺手改其它 `sleep`。
+
+验证：verify 278/278。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
