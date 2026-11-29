@@ -1,7 +1,7 @@
 # 轻小说库 · 落实与交接
 
 - 文档日期：2026-11-23
-- 当前状态：**v1.27.0 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278/278 + 全量搜索审计 17/17 + 分片失败回归 27/27）
+- 当前状态：**v1.27.1 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 278/278 + 全量搜索审计 17/17 + 分片失败回归 28/28）
 - 项目线上：<https://xyykmkefke.github.io/light-novel-library/>
 - 本次会话日志：`reports/session-log-2026-11-23.md`
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
@@ -167,7 +167,7 @@ UI 对应：筛选栏提供「隐藏系列子卷」开关，默认开启；关�
 | 打卡日期 | `yuc_ln_days_v1` |
 | 同步日志 | `yuc_ln_synclog_v1` |
 | 本地纠错 / 别名 | `yuc_ln_meta_v1` |
-| SW 缓存 | `yuc-ln-shell-v82` |
+| SW 缓存 | `yuc-ln-shell-v83` |
 | Gist 文件名 | `yuc-light-novel-list.json` |
 | Gist payload app | `yuc-light-novel-list` |
 
@@ -2795,6 +2795,34 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 **A 组里最值得优先补测的**（无任何断言执行）：卡片长按菜单的移出与状态设置（`8865-8910`）、卡片快捷移出 + 撤销（`7778-7806`）、批量移出（`5951-6013`）、导入的合并分支与 `meta` 节（`9774-9798`，现有用例只导两个新 id 且不带 meta）、编辑后自动排程云同步与「待同步」徽标（`4560-4563` / `10388-10393`，现有同步用例只覆盖失败与断开，成功 push 从未执行）、筛选 chips 单独移除（`8226-8230`）、视图套用/删除（`8167-8192`）、备份提示与改动计数（`4676-4743`）。
 
+## 9.108 v1.27.1：字段包失败后点导出会卡死标签页（2026-11-29，缺陷修复，升版本 + SW v83）
+
+修 §9.107 C1。现象：字段包（`data/light-novels-extra.js`，作者/插图/出版社/书系）加载失败后，点「导出 CSV」或「导出 Markdown」，标签页直接无响应。
+
+根因是「等字段包」的写法自我触发：
+
+```js
+if (!extraLoaded) { loadExtra().then(function () { $('exportCsv').click(); }); return; }
+```
+
+而 `loadExtra()` 在**已失败且非 force** 时直接 `return Promise.resolve()` 且不置 `extraLoaded`（这个提前返回本身是对的，§9.50 那轮为防「失败 → 重绘 → 再失败」死循环加的）。于是 `.then` 立刻在微任务里执行 → 再点同一个按钮 → 又进这个分支 → 又一个已 resolve 的 promise，**微任务队列永远不空、主线程不让出**，表现是卡死而不是报错。
+
+改法：把「等字段包」收成 `withExtra(done)`，只等一次，绝不点自己。
+
+```js
+function withExtra(done) {
+  if (extraLoaded) { done(false); return; }
+  loadExtra().then(function () { done(!extraLoaded); });
+}
+```
+
+- 成功：`done(false)`，导出照旧带作者/出版社/书系；
+- 失败：`done(true)`，**照样导出**，toast 追加「（作者/出版社等字段未加载，相关列为空）」，不再假装字段齐全。
+
+回归断言（`check-shard-failure.mjs`，27 → **28** 项）：在 extra 失败态下点 `#exportCsv`，用 3s 超时把「卡死」变成一条普通失败而不是挂住整轮——点完之后再求值一次 `#toast`，要求返回且文案含「字段未加载」。第一次写这条时顺手在末尾关了详情弹窗，把后面「extra 重试」要点的 `[data-retry-extra]` 一起关没了，retry 断言红（27/28）；删掉那次 Escape 后 28/28。
+
+验收：check-data 0、test-merge 28/28、check-deploy 22 排除 / 17 运行时文件 / 10 数据包、check-shards 28/28、audit-search 17/17、verify 278/278、check-docs（v1.27.1、`yuc-ln-shell-v83`）。五处版本 1.27.0 → **1.27.1**，SW `yuc-ln-shell-v82` → **v83**（index.html 是预缓存壳文件，改了必须换缓存名，否则老客户端拿不到修复）。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
@@ -2851,7 +2879,7 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 278/278、`check-shards` 27/27、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 278/278、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
@@ -2861,6 +2889,6 @@ HANDOVER §10.1 第 4 步写的是「commit → push main，六项自动验收�
 
 ## 11. 交接提示词
 
-> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.0 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（278 项）/ `check-shards`（27 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
+> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.1 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（278 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
 >
 > **子代理授权**：任务中可以分派适量子代理以加快进度，不必再问（可独立并行的调研、代码审计、多文件排查、批量验证、独立模块实现）。数量 **2–3 个**为宜，不为凑数硬拆；**禁止多个子代理同时修改同一文件**（会互相覆盖），同一文件的改动由主线串行完成。分工上子代理只做「读取 / 分析 / 出结论」或各自负责互不重叠的文件，主线负责整合、验证、提交与最终汇报。交给子代理的提示必须自包含（目标、已知事实、已排除项、具体文件路径或行号、验收标准），不要写「根据你的发现去修复」这类放权式指令。子代理产出只回到主线，**必须核验真实文件改动后**才对用户汇报。完整准则见工作区 `../.workbuddy/memory/MEMORY.md`。

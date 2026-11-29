@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#0a0b0d">
-<meta name="version" content="1.27.0">
+<meta name="version" content="1.27.1">
 <style>
   :root {
     --bg: #0d0f14;
@@ -3166,7 +3166,7 @@
 </main>
 
 <footer class="wrap">
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.27.0</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.27.1</span>
 </footer>
 
 <div class="modal" id="modal" hidden>
@@ -9641,8 +9641,22 @@
     toast('已导出 ' + ids.length + ' 本' + (metaCount ? ' + ' + metaCount + ' 条本地纠错' : ''));
   });
 
+  // 字段包（作者/出版社/书系）没到位就等它，但**绝不「点自己」**。
+  // 原来两处导出都写成 `if (!extraLoaded) { loadExtra().then(() => btn.click()); return; }`，
+  // 而 loadExtra() 在「已失败且非 force」时返回的是已 resolve 的 promise、也不置
+  // extraLoaded —— .then 立刻执行 → 再点同一个按钮 → 又是已 resolve → 无限自我点击，
+  // 微任务占满主线程，标签页直接卡死（HANDOVER §9.107 C1）。改成只等一次：
+  // 成功就带字段导出，失败就照样导（degraded=true），由 toast 说明缺了哪几列。
+  function withExtra(done) {
+    if (extraLoaded) { done(false); return; }
+    loadExtra().then(function () { done(!extraLoaded); });
+  }
+
   $('exportCsv').addEventListener('click', function () {
-    if (!extraLoaded) { loadExtra().then(function () { $('exportCsv').click(); }); return; }
+    withExtra(runCsv);
+  });
+
+  function runCsv(degraded) {
     var rows = [['条目ID', '中文名', '原名', '作者', '出版社', '书系', '题材', '发售日', '册数', '状态', '已读卷', '格式', '藏书', '我的评分', '短评', '笔记', '读完日期', '加入时间']];
     // 有些条目只在收藏里、当前书目数据里却没有（云同步会保留远端旧 ID，
     // 见 mergeRemoteState 的「必须保留并原样回写」）。它们进不了 CSV ——
@@ -9669,11 +9683,15 @@
     download('我的轻小说-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
     markBackup();
     toast('已导出 CSV：' + (rows.length - 1) + ' 本' +
-      (csvMissing ? '（另有 ' + csvMissing + ' 本缺书目信息，未列出；JSON 导出含全部记录）' : ''));
-  });
+      (csvMissing ? '（另有 ' + csvMissing + ' 本缺书目信息，未列出；JSON 导出含全部记录）' : '') +
+      (degraded ? '（作者/出版社等字段未加载，相关列为空）' : ''));
+  }
 
   $('exportMd').addEventListener('click', function () {
-    if (!extraLoaded) { loadExtra().then(function () { $('exportMd').click(); }); return; }
+    withExtra(runMd);
+  });
+
+  function runMd(degraded) {
     var ids = sortedMine();
     var lines = [
       '# 我的轻小说',
@@ -9718,8 +9736,9 @@
     }
     download('我的轻小说-' + stamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
     markBackup();
-    toast('已导出 Markdown：' + ids.length + ' 本');
-  });
+    toast('已导出 Markdown：' + ids.length + ' 本' +
+      (degraded ? '（字段包未加载，个别列可能为空）' : ''));
+  }
 
   $('importBtn').addEventListener('click', function () {
     loadRest();
