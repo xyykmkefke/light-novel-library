@@ -1211,7 +1211,10 @@ async function main() {
       // 先把扩展包加载好：否则第一次点 exportCsv 只会触发 loadExtra 并在 then 里
       // 再点一次，那一次点击不在 Blob 拦截范围内，拿不到内容
       await cdp.evaluate(`(() => { document.getElementById('exportCsv').click(); })()`);
-      await sleep(1200);      const csvText = await cdp.evaluate(`(async () => {
+      // 等扩展包真的就绪，而不是猜 1200ms：固定等待在机器忙时会不足，
+      // 导致下面那次点击又落进「先 loadExtra 再点一次」的分支、拦不到 Blob。
+      await waitUntil('window.__LN_EXTRA_READY === true', { tries: 60, interval: 150 });
+      const csvText = await cdp.evaluate(`(async () => {
         window.__lnCsv = null;
         const orig = URL.createObjectURL;
         URL.createObjectURL = function (blob) { window.__lnCsv = blob; return 'blob:verify-csv'; };
@@ -3113,7 +3116,9 @@ async function main() {
       s.value = '播报测试';
       s.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    await sleep(900);
+    // 播报本身节流 500ms，等文案出现而不是固定 900ms
+    await waitUntil('(document.getElementById("resultAnnounce").textContent || "").indexOf("筛选后") >= 0',
+      { tries: 40, interval: 100 });
     const announced = await cdp.evaluate(`(() => document.getElementById('resultAnnounce').textContent)()`);
     check('筛选变化后播报结果数', announced.includes('筛选后') && announced.includes('条全库搜索结果'), announced);
     await cdp.evaluate(`(() => {
