@@ -3103,6 +3103,14 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 两处断言一个字没改，只是不为「慢机器」留假失败的口子。验证：verify **293/293**（整轮一次通过）。
 
+## 9.133 check-shards 失败时补上失败项与超时汇总（2026-11-30，诊断改进，不升版本）
+
+`check-shard-failure.mjs` 失败时只打印分数（`if (failed.length) process.exitCode = 1;`），失败项只散在行内的 `FAIL` 里、前置超时只散在 `等待超时` 里——外面一句 `tail -1` 就全丢。今天三次负载假失败（21/27、25/28、25/28）都没能留下「到底是哪几条前置没等到」，只能猜。
+
+现在：`check()` 把 `detail` 一并存进结果、失败时打印失败项清单；`waitFor` 超时把 label 收进 `timeouts`，末尾汇总「前置等待超时 N 处：…」。**只加诊断输出，不改任何预算与断言**；成功路径的输出与之前一致（仍是 `28/28 通过`）。
+
+验证：check-shards **28/28**（成功路径无新增输出）；失败路径的格式按代码静态核对（`check()` 有 detail 字段、summary 逐项打印 name + 可选 detail）。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）

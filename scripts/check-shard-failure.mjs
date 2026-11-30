@@ -107,7 +107,7 @@ function cdp(ws) {
 
 const results = [];
 function check(name, ok, detail) {
-  results.push({ name, ok: !!ok });
+  results.push({ name, ok: !!ok, detail: detail || '' });
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  → ' + detail : ''}`);
 }
 
@@ -123,12 +123,18 @@ function check(name, ok, detail) {
 //
 // 现在超时会打印一行「等待超时」，且调用方可以据此把「没等到」和「等到了但结果不对」
 // 分开判断——这两者的排查方向完全不同。
+// 超时要能被汇总看到：行内只打一行，外面 `tail` 一眼就丢了，
+// 于是「到底是哪几条前置没等到」反复靠猜（2026-11-30 连续三次负载假失败都没抓到 label）。
+const timeouts = [];
+
 async function waitFor(c, expr, { tries = 60, interval = 200, label = '' } = {}) {
   for (let i = 0; i < tries; i += 1) {
     if (await c.evaluate(expr).catch(() => false)) return true;
     await sleep(interval);
   }
-  console.log(`  等待超时：${label || expr}（${(tries * interval / 1000).toFixed(1)}s）`);
+  const name = label || expr;
+  timeouts.push(name);
+  console.log(`  等待超时：${name}（${(tries * interval / 1000).toFixed(1)}s）`);
   return false;
 }
 
@@ -458,7 +464,15 @@ async function main() {
 
   const failed = results.filter((r) => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} 通过`);
-  if (failed.length) process.exitCode = 1;
+  if (failed.length) {
+    console.log('失败项：');
+    failed.forEach((r) => console.log(`- ${r.name}${r.detail ? '  ' + r.detail : ''}`));
+    process.exitCode = 1;
+  }
+  // 前置等待超时单独汇总：它只说明「这次样本没成立」，与「功能坏了」是两件事
+  if (timeouts.length) {
+    console.log(`前置等待超时 ${timeouts.length} 处：${timeouts.join('、')}`);
+  }
 }
 
 main().catch((e) => { console.error(e); process.exitCode = 1; });
