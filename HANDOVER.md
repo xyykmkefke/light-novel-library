@@ -3165,7 +3165,7 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 ## 10.1 发布检查清单（三站统一基线）
 
-1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致。
+1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致（`npm run check-docs` 自动对账，改漏一处会当场红）。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
 3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 293/293、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
