@@ -61,6 +61,9 @@ const handover = await readFile(path.join(ROOT, 'HANDOVER.md'), 'utf8');
 const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
 const sw = await readFile(path.join(ROOT, 'sw.js'), 'utf8');
 const swName = (sw.match(/yuc-ln-shell-v\d+/) || [''])[0];
+const manifest = JSON.parse(await readFile(path.join(ROOT, 'manifest.webmanifest'), 'utf8'));
+const lock = JSON.parse(await readFile(path.join(ROOT, 'package-lock.json'), 'utf8'));
+const page = await readFile(path.join(ROOT, 'index.html'), 'utf8');
 
 const problems = [];
 const expect = (label, ok, detail) => { if (!ok) problems.push(`${label}：${detail}`); };
@@ -92,6 +95,26 @@ expect('README 日文版发售日', hasText(readme, `日文版发售日 ${facts.
 expect('README SW 缓存名', hasText(readme, swName), `应含 ${swName}`);
 expect('HANDOVER 状态行版本', hasText(handover, `**v${pkg.version} 完成**`), `应含 v${pkg.version}`);
 expect('HANDOVER SW 缓存名', hasText(handover, swName), `应含 ${swName}`);
+
+// 发版清单第 1 条「版本五处」此前全靠每轮人工 grep：package.json、package-lock（root 与
+// packages[""] 两处）、manifest.webmanifest、index.html 的 meta 与页脚。历史事故是 meta
+// 停在 1.0.0（HANDOVER 第 469 行），而且这五处分屬四种语言/格式，改漏一处不会报错，
+// 只会让浏览器装到「版本号说旧、缓存名是新」的壳。这里一次性对账，任何一处不同步直接红。
+const pageMeta = (page.match(/<meta\s+name="version"\s+content="([^"]+)"/) || [])[1];
+const pageFooter = (page.match(/title="项目版本">\s*v?([\d.]+)\s*</) || [])[1];
+const lockRoot = lock.version;
+const lockPkg = lock.packages && lock.packages[''] && lock.packages[''].version;
+const versionPlaces = [
+  ['package-lock.json root', lockRoot],
+  ['package-lock.json packages[""]', lockPkg],
+  ['manifest.webmanifest', manifest.version],
+  ['index.html meta', pageMeta],
+  ['index.html 页脚', pageFooter],
+];
+for (const [where, got] of versionPlaces) {
+  expect(`版本一致（${where}）`, got === pkg.version, `${got == null ? '未取到' : got}，package.json 是 ${pkg.version}`);
+}
+expect('README 状态行版本', hasText(readme, `v${pkg.version} 已完成`), `应含「v${pkg.version} 已完成」`);
 
 // 运行时包体积（README「文件」行）：raw 大小精确断言；gzip 受 zlib 版本影响，不做硬断言
 const packBytes = async (name) =>

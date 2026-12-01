@@ -242,7 +242,7 @@ npm run fill-volumes  # 用 RanobeDB 补现有系列缺失卷（可重复运行�
 npm run build-rn      # 生成 RanobeDB 扩展书目（≥2 卷，默认隐藏）
 npm run validate-ranobedb # 生成 RanobeDB 卷目对照报告
 npm run check-data    # 数据校验
-npm run check-docs    # 文档数字对账（README / HANDOVER 的规模与字段覆盖必须与数据一致）
+npm run check-docs    # 文档数字对账（版本五处 + README / HANDOVER 的规模与字段覆盖必须与数据一致）
 npm run check-deploy  # 部署边界校验（完整核心不得进入 Pages；页面/SW 引用与封面图源判据须一致）
 npm run build-pinyin  # 离线重算拼音首字母
 npm run build-index   # 生成全拼 / 罗马字 / 作者搜索索引包
