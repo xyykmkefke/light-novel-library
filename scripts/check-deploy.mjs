@@ -167,6 +167,15 @@ if (swHosts && pageHosts) {
   }
 }
 
+// 上限也是两份：sw.js 的 IMG_LIMIT 决定真的留多少张，设置面板标题里「封面缓存最多保留 N 张」
+// 决定用户看到的承诺。改了上限不改文案，面板就长期说错话；两处都在同一功能里，
+// 顺手一起对账（2026-12-02 实见两处都是 400）。
+const imgLimit = (sw.match(/var IMG_LIMIT = (\d+)/) || [])[1];
+const tipLimit = (index.match(/封面缓存最多保留\s*(\d+)\s*张/) || [])[1];
+if (!imgLimit || !tipLimit || imgLimit !== tipLimit) {
+  problems.push(`封面缓存上限不一致：sw.js IMG_LIMIT=${imgLimit || '未取到'}，面板文案=${tipLimit || '未取到'}`);
+}
+
 // 文档结构：同一节只能出现一次。2026-11-30 实际出现过 HANDOVER 整份文档被复制一遍
 // （且被复制的 §9.83 截断在行中间）；文档不进部署、所有验收都不读它，于是静默存活了 5 个版本。
 try {
