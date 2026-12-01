@@ -1,7 +1,7 @@
 # 轻小说库 · 落实与交接
 
 - 文档日期：2026-11-23
-- 当前状态：**v1.27.7 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 293/293 + 全量搜索审计 17/17 + 分片失败回归 28/28）
+- 当前状态：**v1.27.7 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 296/296 + 全量搜索审计 17/17 + 分片失败回归 28/28）
 - 项目线上：<https://xyykmkefke.github.io/light-novel-library/>
 - 本次会话日志：`reports/session-log-2026-11-23.md`
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
@@ -3111,6 +3111,18 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 验证：check-shards **28/28**（成功路径无新增输出）；失败路径的格式按代码静态核对（`check()` 有 detail 字段、summary 逐项打印 name + 可选 detail）。
 
+## 9.134 统计口径三处修复：重复点「读完」改写完成时间 / 无记录月的「1 本」/ 历年柱长基准（2026-12-02，缺陷修复，待发版）
+
+三处都由子代理只读审计发现，结论在源码与本地计算中逐一复核：
+
+1. **重复点已选中的「读完」会把完成日期改成今天。** `setStatus` 与卡片长按菜单两处，`status === 'done'` 时无条件 `myMap[id].f = Date.now()`。去年读完的书再点一下，就会从「历年读完」的去年柱搬到今年，年度目标进度凭空 +1；对比 `toggleVolumeRead` / `syncSeriesFromChildren` 都写了 `if (!entry.f)`，这里是遗漏。改为 `if (!myMap[id].f)`——切到「在读」仍会清零 `f`，再点「读完」仍会刷新，语义不变。
+2. **今年一本都没读完时说「最忙的月份读完 1 本」。** `Math.max.apply(null, byMonth.concat([1]))` 把 0 抬成 1。抽成 `busyMonthText()`：全 0 时显示「今年还没有读完记录」。
+3. **历年柱状图柱长基准取错。** `barRows` 以 `pairs[0][1]` 为基准，但「历年读完」按年份升序传入；2024 年 1 本、2025 年 20 本时后者算出 2000%、被 CSS 截成整条，两根柱看起来一样长。改为取整组最大值（`byGenre` / `byAuthor` 本就是降序，结果不变）。
+
+新增断言 3 条（`重复点「读完」不改写完成时间` / `今年无读完记录时不报最忙月份` / `历年柱状图以最大值为基准`），把旧实现的计算结果直接写进判据：旧码同一输入得到柱宽 `[100, 2000]`、文案「1 本」，新码是 `[5, 100]` 与「今年还没有读完记录」，反向区分度由本地计算核对。
+
+验收：verify **296/296**、check-data 0、check-deploy / check-docs 通过。**本轮不发版**：改动攒着，下一轮升 v1.27.8 + SW `v90` 一并发布。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
@@ -3167,7 +3179,7 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致（`npm run check-docs` 自动对账，改漏一处会当场红）。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 293/293、`check-shards` 28/28、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 28/28、`check-deploy` 通过（22 项排除 / 17 个运行时文件 / 10 个运行时数据包）、`verify` 296/296、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
@@ -3177,6 +3189,6 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 ## 11. 交接提示词
 
-> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.7 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（293 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
+> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.7 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（296 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
 >
 > **子代理授权**：任务中可以分派适量子代理以加快进度，不必再问（可独立并行的调研、代码审计、多文件排查、批量验证、独立模块实现）。数量 **2–3 个**为宜，不为凑数硬拆；**禁止多个子代理同时修改同一文件**（会互相覆盖），同一文件的改动由主线串行完成。分工上子代理只做「读取 / 分析 / 出结论」或各自负责互不重叠的文件，主线负责整合、验证、提交与最终汇报。交给子代理的提示必须自包含（目标、已知事实、已排除项、具体文件路径或行号、验收标准），不要写「根据你的发现去修复」这类放权式指令。子代理产出只回到主线，**必须核验真实文件改动后**才对用户汇报。完整准则见工作区 `../.workbuddy/memory/MEMORY.md`。

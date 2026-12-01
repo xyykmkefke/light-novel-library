@@ -6514,7 +6514,10 @@
 
   function barRows(pairs, emptyText) {
     if (!pairs.length) return '<div class="review-hint">' + emptyText + '</div>';
-    var max = pairs[0][1] || 1;
+    // 基准必须取整组的最大值，不能假设入参降序：历年读完是按年份升序传进来的，
+    // 取 pairs[0] 会让柱长按最早那一年算（2024 年 1 本、2025 年 20 本时后者算出
+    // 2000% 被 CSS 截成整条，两根柱子看起来一样长）。
+    var max = pairs.reduce(function (m, p) { return p[1] > m ? p[1] : m; }, 0) || 1;
     return '<div class="bars">' + pairs.map(function (p) {
       var w = Math.max(3, Math.round((p[1] / max) * 100));
       return '<div class="bar-row"><span class="bl" title="' + escapeHtml(p[0]) + '">' +
@@ -6522,6 +6525,16 @@
         '<span class="bv">' + p[1] + '</span></div>';
     }).join('') + '</div>';
   }
+  window.__lnBarRows = barRows;
+
+  // 「最忙的月份」文案：今年一本都没读完时不能报 1 本。旧写法用
+  // byMonth.concat([1]) 兜底，把 0 抬成 1，1 月 1 日打开统计页就会看到
+  // 「最忙的月份读完 1 本」。写成独立函数是为了让断言能直接调。
+  function busyMonthText(byMonth) {
+    var max = byMonth.reduce(function (m, n) { return n > m ? n : m; }, 0);
+    return max > 0 ? '最忙的月份读完 ' + max + ' 本' : '今年还没有读完记录';
+  }
+  window.__lnBusyMonthText = busyMonthText;
 
   // 年度小结：把某年读完的书、评分与偏好整理成可分享的 Markdown（参考 Goodreads Year in Books）
   function yearSummary(year) {
@@ -6640,7 +6653,6 @@
     var goalPct = goal.target > 0 ? Math.min(100, Math.round((finishedThisYear / goal.target) * 100)) : 0;
     var yearKeys = Object.keys(byYear).map(Number).sort(function (a, b) { return a - b; }).slice(-6);
     var yearPairs = yearKeys.map(function (y) { return [y + ' 年', byYear[y]]; });
-    var maxMonth = Math.max.apply(null, byMonth.concat([1]));
     var dist = ratingDist(entries);
     // 藏书与格式统计：格式为空表示尚未标记
     var fmtCounts = {};
@@ -6787,7 +6799,7 @@
         '<div class="stat-card"><h3>历年读完</h3>' + barRows(yearPairs, '还没有读完记录') + '</div>' +
         '<div class="stat-card"><h3>今年月度分布</h3>' +
           '<div class="heat">' + heat + '</div>' +
-          '<div class="goal-meta">最忙的月份读完 ' + maxMonth + ' 本</div></div>' +
+          '<div class="goal-meta">' + busyMonthText(byMonth) + '</div></div>' +
       '</div>' +
       '<div class="stats-grid">' +
         '<div class="stat-card"><h3>题材偏好</h3>' + barRows(sortedPairs(byGenre), '收藏的条目暂无题材数据') + '</div>' +
@@ -7800,7 +7812,10 @@
     myMap[id].s = status;
     myMap[id].u = Date.now();
     if (status === 'done') {
-      myMap[id].f = Date.now();
+      // 重复点已选中的「读完」必须幂等：完成时间只在第一次落盘。旧写法每次都
+      // 覆盖成 Date.now()，去年读完的书再被点一下就会从历年统计搬到今年，
+      // 年度目标、年度小结、月度热力一起偏（2026-12-02 审计发现 + 实测复现）。
+      if (!myMap[id].f) myMap[id].f = Date.now();
       var total = Number(item.v) || 0;
       if (total > 0) myMap[id].vol = total;
     } else {
@@ -7811,6 +7826,7 @@
     toast('已标记为「' + STATUS[status] + '」：' + (item.cn || item.n));
     render();
   }
+  window.__lnSetStatus = setStatus;
 
   // 卡片直接加入 / 移出，不打开详情
   function toggleMine(id) {
@@ -8919,7 +8935,8 @@
         myMap[id].u = Date.now();
       }
       if (status === 'done') {
-        myMap[id].f = Date.now();
+        // 与 setStatus 同一口径：重复点「读完」不改写已落盘的完成时间。
+        if (!myMap[id].f) myMap[id].f = Date.now();
         var totalVol = Number(item.v) || 0;
         if (totalVol > 0) myMap[id].vol = totalVol;
       } else {
