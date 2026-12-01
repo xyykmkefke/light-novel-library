@@ -5179,7 +5179,15 @@ async function main() {
         if (b.getAttribute('aria-pressed') !== 'true') b.click();
       })()`);
       await setSearch(restOnly.n);
-      const loadingState = await readEmpty();
+      // 「全库数据正在加载」要等一次渲染才落进空状态；旧写法 setSearch 后立刻读，
+      // 负载高时读到空字符串（2026-12-02 发版时就是这么 295/296 假失败的，detail ""）。
+      // rest 被注入 6s 延迟，而本轮搜索发生在 reload 后 1s 内，轮询到文案不可能把
+      // 「加载中」误判成「已就绪」——断言强度不变，只是不再和渲染赛跑。
+      let loadingState = await readEmpty();
+      for (let i = 0; i < 40 && !loadingState.text.includes('全库数据正在加载'); i += 1) {
+        await sleep(100);
+        loadingState = await readEmpty();
+      }
       check('全库未就绪时搜索提示「正在加载」而非「没有找到」',
         loadingState.hidden === false &&
         loadingState.text.includes('全库数据正在加载') &&
