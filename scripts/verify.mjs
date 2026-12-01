@@ -210,6 +210,8 @@ async function main() {
   if (CDP_PORT !== BASE_CDP_PORT) console.log(`提示：CDP 端口 ${BASE_CDP_PORT} 被占用，改用 ${CDP_PORT}`);
   let child = null;
   let ws = null;
+  // 下载目录在 try 之外声明：finally 里要清理它（声明在 try 内会取不到）。
+  const DL_DIR = path.join(ROOT, '.loop', 'tmp', 'verify-dl');
 
   try {
     // 启动参数（含 --disable-extensions 与 Linux 容器参数）在 scripts/lib/browser.mjs，
@@ -230,6 +232,18 @@ async function main() {
     const cdp = createCdp(ws);
     await cdp.send('Runtime.enable');
     await cdp.send('Page.enable');
+
+    // 下载目录收进项目内：导出类断言会真的点站点导出按钮，不设这里就会落进浏览器
+    // 默认下载目录（Windows 上是用户的 Downloads），每轮 verify 都在用户目录堆
+    // 「我的轻小说-*.csv」。测试产物一律进 .loop/tmp/verify-dl，收尾时删掉。
+    await rm(DL_DIR, { recursive: true, force: true });
+    await mkdir(DL_DIR, { recursive: true });
+    try {
+      await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
+        .catch(async () => { await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR }); });
+    } catch (err) {
+      console.log(`提示：设置下载目录失败（导出用例可能落到默认下载目录）: ${err && err.message ? err.message : err}`);
+    }
 
     const sendRaw = cdp.send;
     cdp.send = async (method, params = {}) => {
@@ -5345,6 +5359,14 @@ async function main() {
     try { ws?.close(); } catch {}
     killBrowserTree(child, profileDir);
     await new Promise((resolve) => server.close(resolve));
+    // 导出断言真下载产生的文件只留在项目内，跑完即清（KEEP 时保留便于排查）。
+    if (!KEEP) {
+      try {
+        await rm(DL_DIR, { recursive: true, force: true });
+      } catch (err) {
+        console.log(`提示：下载目录清理失败（可忽略）: ${err && err.code ? err.code : err}`);
+      }
+    }
     if (!KEEP) {
       // kill 返回时句柄可能未释放，立刻 rm 会 EBUSY；等一小会儿再清。
       // 早先这里没有等待，rm 的失败被 .catch() 静默吞掉——不报错，但 profile 永远留在临时目录里。
