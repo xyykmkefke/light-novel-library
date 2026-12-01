@@ -143,6 +143,30 @@ for (const file of runtimeRefs) {
   if (isExcluded(file)) problems.push(`页面/SW 引用的文件被排除：${file}`);
 }
 
+// 封面图源有两份判据，必须列同一批主机：
+//   sw.js 的 IMG_RE        —— 哪些缓存算封面、受 400 张上限回收；
+//   index.html 的 IMG_CACHE_RE —— 设置面板里「封面 N 张」的计数。
+// 只改一处没有任何脚本会红，现象只是「面板数字与真实回收范围不一致」——
+// 不报错、不掉数据，所以能静默漂很久。sw.js 那段注释写了「必须一起改」，
+// 但 2026-12-01 之前没有任何门禁，这次补上（两处当前都是 bgmimg|anibt|ranobedb）。
+const imgHosts = (src, name) => {
+  const m = src.match(new RegExp(`var ${name} = /([^/\\n]+)/`));
+  if (!m) {
+    problems.push(`${name} 未找到（封面图源判据缺失）`);
+    return null;
+  }
+  return new Set(m[1].split('|').map((s) => s.trim()).filter(Boolean));
+};
+const swHosts = imgHosts(sw, 'IMG_RE');
+const pageHosts = imgHosts(index, 'IMG_CACHE_RE');
+if (swHosts && pageHosts) {
+  const onlySw = [...swHosts].filter((h) => !pageHosts.has(h));
+  const onlyPage = [...pageHosts].filter((h) => !swHosts.has(h));
+  if (onlySw.length || onlyPage.length) {
+    problems.push(`封面图源两处不一致：sw.js 独有 [${onlySw.join(', ')}]，index.html 独有 [${onlyPage.join(', ')}]`);
+  }
+}
+
 // 文档结构：同一节只能出现一次。2026-11-30 实际出现过 HANDOVER 整份文档被复制一遍
 // （且被复制的 §9.83 截断在行中间）；文档不进部署、所有验收都不读它，于是静默存活了 5 个版本。
 try {
