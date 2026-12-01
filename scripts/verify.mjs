@@ -2254,6 +2254,46 @@ async function main() {
     check('目标节奏按已过天数计算',
       pace && pace.expected === 5 && pace.delta === 15 && pace.percentDay === 50,
       JSON.stringify(pace));
+    // ---- 统计口径三处回归（2026-12-02 审计发现）----
+    // ① 重复点已选中的「读完」必须幂等。旧 setStatus 每次都把 f 覆写成 Date.now()，
+    // 去年读完的书再点一下就从「历年读完」搬到今年，年度目标与年度小结跟着错。
+    // 这里同一 id 连点两次 done：f 必须原样；切到 doing 再点 done：f 才刷新。
+    const reDone = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const KEY = 'yuc_ln_mine_v1';
+      const read = () => (JSON.parse(localStorage.getItem(KEY) || '{}')[${JSON.stringify(pick.id)}] || {});
+      const out = { before: Number(read().f) || 0 };
+      window.__lnSetStatus(${JSON.stringify(pick.id)}, 'done');
+      await wake(60);
+      out.afterRepeat = Number(read().f) || 0;
+      window.__lnSetStatus(${JSON.stringify(pick.id)}, 'doing');
+      await wake(60);
+      out.afterDoing = Number(read().f) || 0;
+      window.__lnSetStatus(${JSON.stringify(pick.id)}, 'done');
+      await wake(60);
+      out.afterRedone = Number(read().f) || 0;
+      return out;
+    })()`);
+    check('重复点「读完」不改写完成时间',
+      reDone.before > 0 && reDone.afterRepeat === reDone.before &&
+      reDone.afterDoing === 0 && reDone.afterRedone > reDone.before,
+      JSON.stringify(reDone));
+    // ② 今年一本都没读完时不许报「最忙的月份读完 1 本」（旧码 concat([1]) 把 0 抬成 1）。
+    const busyText = await cdp.evaluate(`(() => ({
+      zero: window.__lnBusyMonthText(new Array(12).fill(0)),
+      some: window.__lnBusyMonthText([0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+    }))()`);
+    check('今年无读完记录时不报最忙月份',
+      busyText.zero === '今年还没有读完记录' && busyText.some === '最忙的月份读完 3 本',
+      JSON.stringify(busyText));
+    // ③ 历年柱状图基准取整组最大值，不假设入参降序（旧码取 pairs[0]，升序年份时
+    // 最大那年算出 2000% 被 CSS 截断，柱长失真）。
+    const yearBars = await cdp.evaluate(`(() => Array.from(
+      window.__lnBarRows([['2024 年', 1], ['2025 年', 20]]).matchAll(/width:(\\d+)%/g)
+    ).map((m) => Number(m[1])))()`);
+    check('历年柱状图以最大值为基准',
+      yearBars.length === 2 && yearBars[0] === 5 && yearBars[1] === 100,
+      JSON.stringify(yearBars));
     check('统计页汇总已评分数量',
       /已评分/.test(await cdp.evaluate(`(() => document.getElementById('statsPanel').textContent)()`)));
     // 我的评分分布（参考 Goodreads 书页的星级分布条）
