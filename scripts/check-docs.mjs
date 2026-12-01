@@ -132,6 +132,62 @@ if (dm) {
     `应含「校验 ${ex} 项排除、${rt} 个运行时文件（其中 ${pk} 个数据包）」`);
 }
 
+// 验收项数散在六处手写：README 状态行、README 脚本表的三条命令注释、HANDOVER 第 4 行、
+// §10.1 第 3 条、§11 交接提示词。历史上每加一条断言都要四处改（HANDOVER 里 278→293
+// 的待办反复写「四处统一」），但 README 脚本表从来没人对账——2026-12-01 实见它停在
+// 「verify（265 项）/ check-shards（27 项）/ 全库 5076 条」，与状态行的 293/28/5388
+// 差了整整一轮数据刷新，而 check-docs 一直是绿的。
+//
+// 这里只对账「这些位置彼此一致」：真实项数以跑一遍 verify / check-shards / audit-search
+// 的输出为准，但那三个都要拉起浏览器，不适合塞进本脚本。全库条数有离线真值（核心 LN_DATA），
+// 所以那一条查的是事实而不是一致性。
+const one = (text, re) => {
+  const m = text.match(re);
+  return m ? Number(m[1]) : null;
+};
+const pair = (text, re) => {
+  const m = text.match(re);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+};
+const cmdLine = (name) => (readme.match(new RegExp(`npm run ${name}\\s[^\\n]*`)) || [''])[0];
+const readmeStatus = readme.split('\n').find((l) => l.startsWith('状态：')) || '';
+const h4 = handover.split('\n').slice(0, 8).join('\n');
+const s101 = (handover.match(/## 10\.1[\s\S]*?(?=\n## 1[12]\.)/) || [''])[0];
+const s11 = (handover.match(/\n## 11\.[\s\S]*/) || [''])[0];
+
+const countRows = [];
+const addCount = (where, name, got) => {
+  const value = Array.isArray(got) ? got[0] : got;
+  const total = Array.isArray(got) ? got[1] : got;
+  countRows.push({ where, name, value, total });
+};
+addCount('README 状态行', 'verify', one(readmeStatus, /自动化验收\s*(\d+)\s*项/));
+addCount('README 状态行', 'check-shards', one(readmeStatus, /分片失败回归\s*(\d+)\s*项/));
+addCount('README 状态行', 'audit-search', one(readmeStatus, /全量搜索审计\s*(\d+)\s*项/));
+addCount('README 脚本表 verify', 'verify', one(cmdLine('verify'), /（(\d+)\s*项）/));
+addCount('README 脚本表 check-shards', 'check-shards', one(cmdLine('check-shards'), /（(\d+)\s*项/));
+addCount('README 脚本表 audit-search', 'audit-search', one(cmdLine('audit-search'), /逐条验\s*(\d+)\s*项/));
+addCount('HANDOVER 第 4 行', 'verify', pair(h4, /自动化验收\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER 第 4 行', 'check-shards', pair(h4, /分片失败回归\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER 第 4 行', 'audit-search', pair(h4, /全量搜索审计\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER §10.1', 'verify', pair(s101, /`verify`\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER §10.1', 'check-shards', pair(s101, /`check-shards`\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER §10.1', 'audit-search', pair(s101, /`audit-search`\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER §11', 'verify', one(s11, /`verify`（(\d+)\s*项）/));
+addCount('HANDOVER §11', 'check-shards', one(s11, /`check-shards`（(\d+)\s*项）/));
+addCount('HANDOVER §11', 'audit-search', one(s11, /`audit-search`（(\d+)\s*项）/));
+
+for (const name of ['verify', 'check-shards', 'audit-search']) {
+  const group = countRows.filter((r) => r.name === name);
+  const broken = group.filter((r) => r.value == null || r.total == null || r.value !== r.total);
+  const distinct = [...new Set(group.map((r) => r.value))];
+  expect(`验收项数（${name}）各处一致`, broken.length === 0 && distinct.length === 1,
+    group.map((r) => `${r.where}=${r.value == null ? '未取到' : `${r.value}/${r.total}`}`).join('；'));
+}
+const auditCore = one(cmdLine('audit-search'), /全库\s*(\d+)\s*条/);
+expect('README audit-search 全库条数', auditCore === facts.core,
+  `${auditCore == null ? '未取到' : auditCore}，应为核心 ${facts.core}`);
+
 // §9.x 标题的日期没有门禁时整片写错了一整天（§9.93–9.100 都写 2026-11-30，
 // 而对应提交全在 11-29），后来每轮都得重新推理一遍「今天到底是哪天」。
 // 硬线只有一条：章节日期不得晚于 HEAD 提交日期。历史日期写早了不管，

@@ -250,9 +250,9 @@ npm run split-shards  # 拆分分片（lite / rest / ch / 三个索引包）
 
 > 数据刷新后必须按 `clean-series` → `build-index` → `split-shards` 的顺序跑完三步：`clean-series` 会重写完整核心（丢掉 build-index 写入的全拼/罗马字），`split-shards` 才是生成三个索引包的那一步。`check-data` 会校验索引包与核心逐 ID 一致。
 npm run test-merge    # 同步合并逻辑单元测试（28 项）
-npm run verify        # 无头浏览器自动化验收（265 项）
-npm run check-shards  # 分片加载失败三态回归（27 项，需禁用 SW 才能模拟故障）
-npm run audit-search  # 搜索覆盖率全量审计（对全库 5076 条逐条验 17 项，不抽样）
+npm run verify        # 无头浏览器自动化验收（293 项）
+npm run check-shards  # 分片加载失败三态回归（28 项，需禁用 SW 才能模拟故障）
+npm run audit-search  # 搜索覆盖率全量审计（对全库 5388 条逐条验 17 项，不抽样）
 ```
 
 `npm run verify` 会在 `screenshots/` 输出桌面与移动端截图。push `main` 或 PR 时 GitHub Actions 自动运行 `check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards` 与 `audit-search`（Ubuntu 自带 Chrome，失败时上传截图）。
