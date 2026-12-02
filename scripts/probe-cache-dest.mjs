@@ -8,7 +8,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 const ROOT = process.cwd();
@@ -63,7 +62,9 @@ async function main() {
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   const cdpPort = await freePort(9331);
 
-  const profileDir = path.join(os.tmpdir(), 'ln-probe-dest-' + process.pid + '-' + Date.now());
+  // profile 落在项目内 .loop/tmp，不写系统临时目录
+  fs.mkdirSync(path.join(ROOT, '.loop', 'tmp'), { recursive: true });
+  const profileDir = path.join(ROOT, '.loop', 'tmp', 'ln-probe-dest-' + process.pid + '-' + Date.now());
   let child = null;
   let ws = null;
   try {

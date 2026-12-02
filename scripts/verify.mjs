@@ -7,8 +7,7 @@ import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import os from 'node:os';
-import { launchBrowser, listenWithFallback, pickFreePort } from './lib/browser.mjs';
+import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PKG_VERSION = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -200,7 +199,7 @@ async function main() {
   // profile 每次运行都用独立目录（pid + 时间戳）。
   // 早先写死 'ln-verify-profile'、仅在 rm 失败时兜底改名——能跑但每次都要白抛一次
   // EBUSY 异常，且残留浏览器仍抱着旧目录。直接每次换新目录更简单可靠。
-  const profileDir = path.join(os.tmpdir(), 'ln-verify-profile-' + process.pid + '-' + Date.now());
+  const profileDir = profileDirSafe('ln-verify-profile-' + process.pid + '-' + Date.now());
   await mkdir(SHOT_DIR, { recursive: true });
 
   const server = await startServer();
@@ -1657,6 +1656,36 @@ async function main() {
     await click('.card .selbox');
     check('批量选择显示底栏',
       (await cdp.evaluate(`(() => !document.getElementById('bulkBar').hidden)()`)) === true);
+    // 批量模式下点卡片主体（链接区）只能切换选中，不能顺带打开详情：卡片主体是
+    // <a class="card-link" href="#d=ID">、::after 覆盖整卡，旧代码批量分支只
+    // `render(); return;` 没拦默认行为 → 选中后 hash 变 #d=… 弹详情。
+    // 这里点两次（取消 → 恢复），断言 hash 不变、详情不弹、选中状态正确。
+    const bulkLink = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const first = document.querySelector('.card');
+      if (!first) return { missing: true };
+      const id = first.dataset.id;
+      const hashBefore = location.hash;
+      document.querySelector('.card[data-id="' + id + '"] .card-link').click();
+      await wake(250);
+      const off = {
+        selected: !!document.querySelector('.card[data-id="' + id + '"].selected'),
+        hash: location.hash,
+        modalHidden: document.getElementById('modal').hidden,
+        barCount: document.getElementById('bulkCount').textContent,
+      };
+      document.querySelector('.card[data-id="' + id + '"] .card-link').click();
+      await wake(250);
+      return {
+        id, hashBefore, off,
+        onSelected: !!document.querySelector('.card[data-id="' + id + '"].selected'),
+      };
+    })()`);
+    check('批量模式下点卡片主体只切换选中、不开详情',
+      !bulkLink.missing && bulkLink.off && bulkLink.off.selected === false &&
+      bulkLink.off.hash === bulkLink.hashBefore && bulkLink.off.modalHidden === true &&
+      bulkLink.onSelected === true,
+      JSON.stringify(bulkLink));
     await click('[data-bulk="doing"]');
     const bulkEntry = await cdp.evaluate(`(() => JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}')[${JSON.stringify(pick.id)}])()`);
     check('批量标记为在读', bulkEntry?.s === 'doing', bulkEntry?.s);

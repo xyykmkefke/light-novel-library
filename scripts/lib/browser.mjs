@@ -5,7 +5,21 @@
 // 卡在等 listening 的 Promise 上）。这里把「启动参数」「端口顺延」「CDP 探测」收成一份，
 // 新脚本直接引用，不再复制。
 import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// 浏览器 profile 一律落在项目内 .loop/tmp，不再写系统临时目录。
+// 以前每个脚本用 os.tmpdir()：一次验收就在 %TEMP% 留几十 MB，脚本被 Ctrl-C 或
+// taskkill 掐断时还会永久留下；.loop 已 gitignore，profile 跟项目走、跟项目删。
+export function profileDir(name) {
+  const parent = path.join(ROOT, '.loop', 'tmp');
+  mkdirSync(parent, { recursive: true });
+  return path.join(parent, name);
+}
 
 // Edge 在 Windows 上即使全新 profile 也会加载内置组件扩展，其 content script 会抛
 // 「listener indicated an asynchronous response … message channel closed」，被误判成页面缺陷。
