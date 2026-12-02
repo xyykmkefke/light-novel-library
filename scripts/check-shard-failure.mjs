@@ -337,7 +337,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
                firstRow: String(first || '').replace(/\\s+/g, ' ').trim().slice(0, 40) };
     })()`);
     check('volumes 重试后卷名恢复且失败提示消失',
-      volRetryOk === true && volOk.hasFail === false && !/卷 5173\\d/.test(volOk.firstRow),
+      volRetryOk === true && volOk.hasFail === false && !/卷 5173\d/.test(volOk.firstRow),
       (volRetryOk ? '' : '重试后仍未见 __LN_VOLUMES_READY · ') + JSON.stringify(volOk.firstRow));
 
     // ---- rn 失败：开关显示「已开启」却一本书都没多，必须说明 ----
