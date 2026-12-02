@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE_PORT = 8793;
@@ -98,6 +99,7 @@ const server = startServer();
 await listenWithFallback(server, BASE_PORT, (p) => { PORT = p; });
 CDP_PORT = await pickFreePort(BASE_CDP_PORT);
 const profile = profileDirSafe(`ln-perf-${Date.now()}`);
+await acquireBrowserLock({ label: 'ln-measure-first-screen' });
 const child = launchBrowser(BROWSER, { cdpPort: CDP_PORT, profile, url: `http://127.0.0.1:${PORT}/?perf=${Date.now()}` });
 
 const record = {};

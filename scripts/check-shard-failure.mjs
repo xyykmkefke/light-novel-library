@@ -7,6 +7,7 @@ import { readFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE_PORT = 8801;
@@ -146,6 +147,7 @@ async function main() {
   const profile = profileDirSafe('ln-shard-fail-' + Date.now());
   let child, ws;
   try {
+await acquireBrowserLock({ label: 'ln-check-shard-failure' });
     child = launchBrowser(browser, { cdpPort: CDP_PORT, profile, url: `http://127.0.0.1:${PORT}/` });
     const page = await getPage();
     ws = new WebSocket(page.webSocketDebuggerUrl);
