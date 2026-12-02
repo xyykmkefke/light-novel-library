@@ -6,8 +6,7 @@ import http from 'node:http';
 import { readFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { launchBrowser, listenWithFallback, pickFreePort } from './lib/browser.mjs';
+import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const BASE_PORT = 8801;
@@ -144,7 +143,7 @@ async function main() {
   const server = startServer();
   await listenWithFallback(server, BASE_PORT, (p) => { PORT = p; });
   CDP_PORT = await pickFreePort(BASE_CDP_PORT);
-  const profile = path.join(os.tmpdir(), 'ln-shard-fail-' + Date.now());
+  const profile = profileDirSafe('ln-shard-fail-' + Date.now());
   let child, ws;
   try {
     child = launchBrowser(browser, { cdpPort: CDP_PORT, profile, url: `http://127.0.0.1:${PORT}/` });

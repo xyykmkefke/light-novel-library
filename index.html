@@ -8760,6 +8760,10 @@
     var card = e.target.closest('.card');
     if (!card) return;
     if (state.bulk && state.tab === 'mine') {
+      // 卡片主体是 <a class="card-link" href="#d=ID">，::after 铺满整卡；不拦默认行为
+      // 会把 hash 改成 #d=… 弹出详情，批量选择的主交互就断了。非批量分支本来就拦，
+      // 这里补上（2026-12-02 审计发现，verify 只点过 .selbox 所以一直没暴露）。
+      e.preventDefault();
       var bid = card.dataset.id;
       if (bulkSel[bid]) delete bulkSel[bid];
       else bulkSel[bid] = true;
