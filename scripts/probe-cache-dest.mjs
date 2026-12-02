@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -68,6 +69,7 @@ async function main() {
   let child = null;
   let ws = null;
   try {
+await acquireBrowserLock({ label: 'ln-probe-cache-dest' });
     child = spawn(findBrowser(), [
       '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
       '--disable-component-extensions-with-background-pages',

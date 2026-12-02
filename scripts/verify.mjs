@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PKG_VERSION = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -215,6 +216,7 @@ async function main() {
   try {
     // 启动参数（含 --disable-extensions 与 Linux 容器参数）在 scripts/lib/browser.mjs，
     // 四个验收脚本共用一份，避免再出现「某个脚本漏了某个参数」的漂移。
+await acquireBrowserLock({ label: 'ln-verify' });
     child = launchBrowser(browser, {
       cdpPort: CDP_PORT,
       profile: profileDir,
