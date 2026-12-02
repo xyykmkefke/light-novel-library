@@ -3,7 +3,7 @@
 // 请求走缓存优先，服务端的 503 根本拦不到（rest 不在 SHELL 里，所以能在 verify 内测）。
 // 用法：node scripts/check-shard-failure.mjs
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -155,6 +155,15 @@ async function main() {
     await c.send('Runtime.enable'); await c.send('Page.enable');
     await c.send('Network.setCacheDisabled', { cacheDisabled: true });
 
+    // 兜底：本脚本的导出用例已 stub 掉 anchor.click，但万一将来新增真下载，
+    // 也要落在项目内而不是用户 Downloads。
+    const DL_DIR = path.join(ROOT, '.loop', 'tmp', 'shard-dl');
+    await rm(DL_DIR, { recursive: true, force: true });
+    await mkdir(DL_DIR, { recursive: true });
+    await c.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR })
+      .catch(() => c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR }))
+      .catch(() => {});
+
     for (let i = 0; i < 100; i += 1) {
       if (await c.evaluate('(window.LN_DATA||[]).length >= 2026').catch(() => false)) break;
       await sleep(200);
@@ -194,7 +203,14 @@ async function main() {
     // 判据用「点完之后脚本还能不能跑」：卡死时下面的 evaluate 不返回，这里用 3s
     // 超时把它变成一条普通失败，而不是把整轮挂住。
     const spinProbe = await Promise.race([
-      c.evaluate(`(() => { document.getElementById('exportCsv').click(); return 'clicked'; })()`),
+      // 只验「点了不卡死、提示字段缺失」，不需要真的落盘。原先直接点真实导出按钮，
+      // 每轮都会在用户 Downloads 里留一个「我的轻小说-*.csv」（表头行、零数据）。
+      c.evaluate(`(() => {
+        const orig = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function () {};
+        try { document.getElementById('exportCsv').click(); return 'clicked'; }
+        finally { HTMLAnchorElement.prototype.click = orig; }
+      })()`),
       sleep(3000).then(() => null),
     ]);
     const afterClick = spinProbe ? await Promise.race([
