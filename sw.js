@@ -36,9 +36,20 @@ function trimImageCache(cache) {
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      // 强制走网络，避免 HTTP 缓存让新版本壳继续用旧文件
-      return cache.addAll(SHELL.map(function (url) {
-        return new Request(url, { cache: 'reload' });
+      // 逐条抓取并缓存，而不是 cache.addAll（全成或全败）：SHELL 里任意一个资源
+      // 404/5xx（或配额不足）都会让整个 install reject，skipWaiting 不执行 ——
+      // 新版本永远停在 waiting，旧 SW 继续服务，修复永远送不到离线用户。
+      // 只有壳本体（./index.html）失败才算安装失败；缺图标之类降级为告警。
+      var required = "./index.html";
+      return Promise.all(SHELL.map(function (url) {
+        var req = new Request(url, { cache: 'reload' });
+        return fetch(req).then(function (res) {
+          if (!res.ok) throw new Error(String(res.status));
+          return cache.put(req, res);
+        }).catch(function (err) {
+          console.warn('[sw] 预缓存失败 ' + url + '：' + (err && err.message));
+          if (url === required) throw err;
+        });
       }));
     }).then(function () {
       return self.skipWaiting();
@@ -97,8 +108,11 @@ self.addEventListener('fetch', function (e) {
           if (res.ok) {
             var copy = res.clone();
             caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+            return res;
           }
-          return res;
+          // 5xx/4xx 不能原样返回：有缓存壳时用户宁可看旧版，也不想看到错误页。
+          // 旧实现只对 fetch reject 回退，部署抖动时的 503 会直接顶到用户面前。
+          return hit || res;
         }).catch(function () {
           return hit || caches.match('./index.html');
         });
