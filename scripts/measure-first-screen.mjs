@@ -156,16 +156,27 @@ try {
   })()`);
 
   Object.assign(record, metrics);
+  // 等待循环 10s 后是静默退出的：页面没渲染出卡片（数据 404、脚本报错）时
+  // cardAt 仍是 0，旧实现照样打印「首张卡片出现：0 ms」并以退出码 0 结束，
+  // 失败样本会被当成「极快结果」。用「是否真的出现过卡片」判定样本有效性。
+  record.sampleValid = Number(record.cardAt) > 0 && Number(record.cards) > 0;
 } finally {
   try { child.kill(); } catch { /* 已退出 */ }
   await new Promise((resolve) => server.close(resolve));
+}
+
+if (record.sampleValid === false) {
+  console.error(`测量无效：10 秒内首张卡片未出现（cardAt=${record.cardAt}，cards=${record.cards}），` +
+    '页面可能加载失败或观察器未生效；本次数据不可用');
+  process.exitCode = 1;
 }
 
 if (WANT_JSON) {
   console.log(JSON.stringify(record, null, 2));
 } else {
   console.log('首屏实测（无缓存、headless、本机 static server）：');
-  console.log(`  首张卡片出现：${Math.round(record.cardAt)} ms（当时 ${record.cardCountAt} 张；FCP ${Math.round(record.fcp)} ms）`);
+  console.log(`  首张卡片出现：${record.sampleValid ? Math.round(record.cardAt) + ' ms' : '未出现（测量无效）'}` +
+    `（当时 ${record.cardCountAt} 张；FCP ${Math.round(record.fcp)} ms）`);
   console.log(`  DOMContentLoaded：${Math.round(record.dcl)} ms · load：${Math.round(record.load)} ms`);
   console.log(`  数据请求 ${record.dataRequests} 个 / ${record.dataTransferKB} KB（lite ${record.liteKB} KB）`);
   console.log(`  全部请求 ${record.totalRequests} 个 / ${record.totalTransferKB} KB；已渲染卡片 ${record.cards} 张`);
