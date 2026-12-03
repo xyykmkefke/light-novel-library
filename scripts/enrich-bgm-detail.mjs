@@ -2,7 +2,7 @@
 // 用法：node scripts/enrich-bgm-detail.mjs [--fields=date,author,publisher,cover] [--all] [--limit=1000] [--delay=900] [--refresh]
 // 只读查询；原始结果缓存在 data/build/bgm-subject/，候选写入 data/bgm-detail-fills.json（随仓库提交）
 import { mkdir, readFile } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -125,16 +125,14 @@ const targets = data
 
 const fills = {};
 // 增量运行：先载入已固化的候选，避免只跑新增条目时把旧补全覆盖掉
-try {
-  const prev = JSON.parse(await readFile(OUT_FILE, 'utf8'));
-  if (prev && prev.fills && typeof prev.fills === 'object') {
-    Object.keys(prev.fills).forEach((id) => {
-      if (/^\d+$/.test(id) && prev.fills[id] && typeof prev.fills[id] === 'object') {
-        fills[id] = prev.fills[id];
-      }
-    });
-  }
-} catch { /* 首次运行没有候选文件 */ }
+const prevLedger = await readJsonLedger(OUT_FILE, null);
+if (prevLedger && prevLedger.fills && typeof prevLedger.fills === 'object') {
+  Object.keys(prevLedger.fills).forEach((id) => {
+    if (/^\d+$/.test(id) && prevLedger.fills[id] && typeof prevLedger.fills[id] === 'object') {
+      fills[id] = prevLedger.fills[id];
+    }
+  });
+}
 const stats = Object.fromEntries(FIELDS.map((f) => [f, { needed: 0, filled: 0 }]));
 const datePrecision = { y: 0, m: 0, d: 0 };
 const unparsed = [];

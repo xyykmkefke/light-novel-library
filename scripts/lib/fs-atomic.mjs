@@ -28,3 +28,25 @@ export async function hasValidJson(file) {
     return false;
   }
 }
+
+// 读 JSON 账本（补齐候选/已查清单）。
+// 文件不存在按首次运行返回 fallback；但「能读到、解析不了」不能同样静默当成首次 ——
+// 那样下一次落盘就把坏文件连同一整轮候选一起覆盖，历史进度永久丢失且无任何提示。
+// 解析失败时先把坏文件改名保留，再按 fallback 继续，并在 stderr 说明。
+export async function readJsonLedger(file, fallback = null) {
+  let raw;
+  try {
+    raw = await readFile(file, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return fallback;
+    throw err;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (err) {
+    const keep = `${file}.corrupt-${Date.now()}`;
+    console.error(`[ledger] ${file} 解析失败（${err.message}），原文件另存为 ${keep}`);
+    try { await rename(file, keep); } catch { /* 另存失败也不阻断本轮 */ }
+    return fallback;
+  }
+}
