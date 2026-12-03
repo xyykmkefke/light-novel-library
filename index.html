@@ -3700,8 +3700,12 @@
   // 加载失败与「未就绪」必须分开：否则失败会被当成「全库没有这本书」
   var restFailed = false;
   var restAttempts = 0;
-  function loadRest() {
+  function loadRest(force) {
     if (restLoaded) return Promise.resolve();
+    // 失败后不再自动重试（与 extra / volumes / ch 一致）：统计页每次重绘都会调
+    // loadRest，而 ln-rest-failed 又会触发重绘，没有这道守卫就是「失败 → 重绘 →
+    // 再请求」的无界循环（实测 1.2s 内 331 次请求）。只有用户点「重新加载」才重试。
+    if (restFailed && !force) return Promise.resolve();
     if (restLoading) return restLoading;
     restAttempts += 1;
     var attempt = restAttempts;
@@ -7545,7 +7549,11 @@
   function openDetail(id) {
     if (!byId.has(id)) {
       // 深链可能指向尚未加载的剩余核心；先补齐再打开
-      if (!restLoaded && Number(id) < 800000000) loadRest().then(function () { openDetail(id); });
+      if (!restLoaded && Number(id) < 800000000) loadRest().then(function () {
+        // 分片失败时 loadRest 立即返回（不再重试），此时若继续递归就是微任务死循环；
+        // 只有条目真的到了才重开一次
+        if (byId.has(id)) openDetail(id);
+      });
       return;
     }
     // 翻页标志只对这一次打开生效，读完就消费掉 ——
@@ -8495,7 +8503,7 @@
     }
     // 全库加载失败后的重试：重新拉 rest 分片并按当前关键词重绘
     if (e.target.closest('#retryRest')) {
-      loadRest().then(function () {
+      loadRest(true).then(function () {
         updateDataHint();
         render();
         if (fullReady) toast('全库数据已加载');
