@@ -29,6 +29,17 @@ const { mergeMetaState, sanitizeMeta } = new Function(
   `${metaSource}\nreturn { mergeMetaState, sanitizeMeta };`,
 )();
 
+// 索引重试目标：纯函数，抽出来单测「拉丁查询不能只重拉 au」。
+const idxStart = html.indexOf('// #idx-retry-start');
+const idxEnd = html.indexOf('// #idx-retry-end');
+if (idxStart < 0 || idxEnd < 0) {
+  console.error('未在 index.html 找到索引重试逻辑标记');
+  process.exit(1);
+}
+const idxRetryTargets = new Function(
+  `${html.slice(idxStart, idxEnd)}\nreturn idxRetryTargets;`,
+)();
+
 // 本地记录的读回归一化：格式/藏书的标记时间（mu）是同步冲突判据，
 // 读回时丢掉会让标记时间每次刷新归零，必须单独守。
 const entryStart = html.indexOf('// #entry-core-start');
@@ -357,6 +368,18 @@ test('读回本地记录保留格式/藏书标记时间', () => {
   assert(normalizeEntry({ s: 'done', mu: 'abc' }).mu === 0, '非法 mu 应为 0');
   assert(normalizeEntry({ s: 'done', mu: -5 }).mu === 0, '负数 mu 应为 0');
   assert(normalizeEntry({ s: 'done' }).mu === 0, '缺 mu 应为 0');
+});
+
+test('索引重试按查询类型重拉全部缺失索引', () => {
+  // 只关心 ready 标志；其它状态字段与判据无关
+  const st = (o) => ({ au: { ready: !!o.au }, pyf: { ready: !!o.pyf }, rpy: { ready: !!o.rpy } });
+  assert(idxRetryTargets('gridman', st({})).join(',') === 'pyf,rpy', '拉丁查询应重拉 pyf 与 rpy');
+  assert(idxRetryTargets('gridman', st({ pyf: true })).join(',') === 'rpy', '已就绪的索引不应重拉');
+  assert(idxRetryTargets('gridman', st({ pyf: true, rpy: true })).length === 0, '全就绪时应为空');
+  assert(idxRetryTargets('文学少女', st({})).join(',') === 'au', 'CJK 查询应重拉作者索引');
+  assert(idxRetryTargets('文学少女', st({ au: true })).length === 0, '作者索引就绪时应为空');
+  // 现有口径：索引判定只认小写拉丁（与 pendingIdxFor / failedIdxFor 一致）
+  assert(idxRetryTargets('GRIDMAN', st({})).join(',') === 'au', '大写查询按 CJK 口径处理');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);

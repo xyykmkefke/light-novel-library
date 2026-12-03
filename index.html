@@ -4213,6 +4213,23 @@
   }
   var IDX_LABEL = { au: '作者', pyf: '全拼', rpy: '罗马字' };
 
+  // 索引重试要重拉的全部目标：当前查询相关、且还没就绪的索引包。
+  // 旧实现固定只重拉 au —— 拉丁查询点了也白点，pyf/rpy 永远停在 failed，
+  // 结果区却报「作者索引已加载」。
+  // #idx-retry-start
+  function idxRetryTargets(q, shards) {
+    const latin = /^[a-z0-9]+$/.test(String(q || '').trim());
+    const out = [];
+    if (latin) {
+      if (!shards.pyf.ready) out.push('pyf');
+      if (!shards.rpy.ready) out.push('rpy');
+    } else if (!shards.au.ready) {
+      out.push('au');
+    }
+    return out;
+  }
+  // #idx-retry-end
+
   var now = new Date();
   var YEAR_START = parseInt(String(META.minDate || '').slice(0, 4), 10) || 1865;
   var YEAR_END = parseInt(String(META.maxDate || '').slice(0, 4), 10) || now.getFullYear();
@@ -8522,12 +8539,18 @@
     }
     // 作者索引的重试 / 立即加载：按钮在空结果区，走 emptyEl 委托
     if (e.target.closest('#retryAuIdx')) {
-      var auBtn = e.target.closest('#retryAuIdx');
-      if (auBtn.disabled) return;
-      auBtn.disabled = true;
-      loadIdx('au', true).then(function () {
+      var idxBtn = e.target.closest('#retryAuIdx');
+      if (idxBtn.disabled) return;
+      idxBtn.disabled = true;
+      // 按当前查询实际缺的索引重拉（拉丁 → pyf/rpy，CJK → au），
+      // 不相关的索引包不去碰；一个都没缺时退回 au，保持旧行为。
+      var need = idxRetryTargets(state.q, IDX_SHARDS);
+      if (!need.length) need = ['au'];
+      Promise.all(need.map(function (n) { return loadIdx(n, true); })).then(function () {
         render();
-        toast(IDX_SHARDS.au.ready ? '作者索引已加载' : '仍然加载失败，请检查网络后重试');
+        var still = need.filter(function (n) { return !IDX_SHARDS[n].ready; });
+        if (still.length) { toast('仍然加载失败，请检查网络后重试'); return; }
+        toast(need.map(function (n) { return IDX_LABEL[n] + '索引'; }).join('与') + '已加载');
       });
       return;
     }
