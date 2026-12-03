@@ -2793,6 +2793,51 @@ await acquireBrowserLock({ label: 'ln-verify' });
       syncCleanup.cfg === null && syncCleanup.log === null && syncCleanup.closed === true,
       JSON.stringify(syncCleanup));
 
+    // ---- 同步飞行中断开：旧配置不得被写回 ----
+    // syncNow 在飞行中拿着局部 cfg；成功回调与 gistPush 都会 saveSyncCfg。用户此时
+    // 点「断开」只 removeItem，等请求返回，旧 cfg 又把 token/Gist ID 写回去，
+    // 界面里断开「没生效」（旧实现实测复现）。用可控 fetch 闸门制造飞行窗口。
+    const syncRace = await cdp.evaluate(`(async () => {
+      const KEY = 'yuc_ln_gist_v1';
+      const LOGKEY = 'yuc_ln_synclog_v1';
+      const rawCfg = localStorage.getItem(KEY);
+      const rawLog = localStorage.getItem(LOGKEY);
+      const rawFetch = window.fetch;
+      const rawConfirm = window.confirm;
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      let releasePull;
+      const gate = new Promise((r) => { releasePull = r; });
+      window.confirm = () => true;
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ token: 'ghp_probe_token', gistId: 'probeGist', lastSync: Date.now() }));
+        window.fetch = () => gate.then(() => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        document.getElementById('syncBtn').click();
+        await wait(80);
+        document.getElementById('syncNowBtn').click();
+        await wait(80);
+        out.during = document.getElementById('syncPill').textContent;
+        document.getElementById('syncDisconnectBtn').click();
+        await wait(80);
+        out.afterDisconnect = localStorage.getItem(KEY);
+        releasePull();
+        await wait(500);
+        out.afterResolve = localStorage.getItem(KEY);
+        out.pill = document.getElementById('syncPill').textContent;
+      } finally {
+        window.fetch = rawFetch;
+        window.confirm = rawConfirm;
+        if (rawCfg === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, rawCfg);
+        if (rawLog === null) localStorage.removeItem(LOGKEY); else localStorage.setItem(LOGKEY, rawLog);
+        document.getElementById('syncMask').click();
+      }
+      return out;
+    })()`);
+    check('同步飞行中断开不会被旧配置写回',
+      syncRace.during === '同步中' && syncRace.afterDisconnect === null &&
+      syncRace.afterResolve === null && syncRace.pill === '未配置',
+      JSON.stringify(syncRace));
+
     // ---- 同步配置写不进本机时，不能把「存储失败」说成「没填令牌」 ----
     // saveSyncCfg 的 catch 是空的：存不进去既不记账也不亮横幅。
     // 而 syncNowBtn 存完就调 syncNow()，后者**重新从 localStorage 读配置** ——
