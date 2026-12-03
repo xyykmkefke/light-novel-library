@@ -4425,9 +4425,34 @@
     }
   }
 
-  function persistDeleted() {
+  // 墓碑（DEL_KEY）必须读改写合并：两个标签页各删一本书时，后写者若用启动时的
+  // myDeleted 快照整表覆盖，先写者的墓碑就没了 —— 它那边的书还在内存/磁盘里，
+  // 下一次 saveMine 的 adoptForeignState 读不到墓碑，会把已删的书写回去（复活）。
+  // #del-merge-start
+  function mergeDeletedStores(local, disk, dropId) {
+    var out = {};
+    var put = function (src) {
+      Object.keys(src || {}).forEach(function (id) {
+        if (!/^\d+$/.test(id) || String(id) === String(dropId || '')) return;
+        var ts = Number(src[id]) || 0;
+        if (!ts) return;
+        out[id] = Math.max(out[id] || 0, ts);
+      });
+    };
+    put(local);
+    put(disk);
+    return out;
+  }
+  // #del-merge-end
+  function persistDeleted(dropId) {
     if (!canStore) return;
     try {
+      var disk = {};
+      try {
+        var raw = JSON.parse(localStorage.getItem(DEL_KEY) || '{}');
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) disk = raw;
+      } catch (e) { disk = {}; }
+      myDeleted = mergeDeletedStores(myDeleted, disk, dropId);
       localStorage.setItem(DEL_KEY, JSON.stringify(myDeleted));
       clearStoreFailure(DEL_KEY);
     } catch (e) {
@@ -4446,7 +4471,8 @@
   function clearDeleted(id) {
     if (!myDeleted[id]) return;
     delete myDeleted[id];
-    persistDeleted();
+    // 只删内存不够：磁盘上还有这条墓碑，下次合并会把它读回来
+    persistDeleted(id);
   }
 
   // 书评草稿：输入时暂存本机，关闭详情、切换书目或刷新后仍可恢复
