@@ -40,7 +40,12 @@ self.addEventListener('install', function (e) {
       // 404/5xx（或配额不足）都会让整个 install reject，skipWaiting 不执行 ——
       // 新版本永远停在 waiting，旧 SW 继续服务，修复永远送不到离线用户。
       // 只有壳本体（./index.html）失败才算安装失败；缺图标之类降级为告警。
-      var required = "./index.html";
+      // 必需项：壳本体 + 数据包 + 搜索依赖（opencc）。图标/清单缺了只是降级，
+      // 但数据包缺了离线首开就是空列表，而那正是「离线可打开」的核心承诺；
+      // 同时 activate 会删掉旧前缀缓存，降级保存等于把旧完整缓存也一并清掉。
+      var isRequired = function (url) {
+        return url === "./index.html" || url.indexOf("./data/") === 0 || url.indexOf("./vendor/") === 0;
+      };
       return Promise.all(SHELL.map(function (url) {
         var req = new Request(url, { cache: 'reload' });
         return fetch(req).then(function (res) {
@@ -48,7 +53,7 @@ self.addEventListener('install', function (e) {
           return cache.put(req, res);
         }).catch(function (err) {
           console.warn('[sw] 预缓存失败 ' + url + '：' + (err && err.message));
-          if (url === required) throw err;
+          if (isRequired(url)) throw err;
         });
       }));
     }).then(function () {
@@ -112,7 +117,8 @@ self.addEventListener('fetch', function (e) {
           }
           // 5xx/4xx 不能原样返回：有缓存壳时用户宁可看旧版，也不想看到错误页。
           // 旧实现只对 fetch reject 回退，部署抖动时的 503 会直接顶到用户面前。
-          return hit || res;
+          // 无缓存命中（带 query/深链）时也要回退到缓存里的壳，而不是把 5xx 顶给用户
+          return hit || caches.match('./index.html').then(function (shell) { return shell || res; });
         }).catch(function () {
           return hit || caches.match('./index.html');
         });
