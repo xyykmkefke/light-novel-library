@@ -39,6 +39,10 @@ function startServer() {
     try {
       let pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
       if (pathname === '/') pathname = '/index.html';
+      // 不提供 sw.js：页面启动即注册 SW，而 Network.setCacheDisabled 只关 HTTP 缓存、
+      // 不关 SW 缓存。脚本又先带 url 启动一次、再 Page.navigate 测第二次，第二次
+      // 导航可能直接命中 SW 里的旧壳，体积/耗时数据失真。与 audit-search 保持一致。
+      if (pathname === '/sw.js') { res.writeHead(404).end('no sw'); return; }
       const file = path.join(ROOT, pathname);
       const rel = path.relative(ROOT, file);
       if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('forbidden');
@@ -132,7 +136,7 @@ try {
   }
   await sleep(600);
 
-  const metrics = await cdp.evaluate(`(() => {
+  const metrics = await cdp.evaluate(`(async () => {
     const nav = performance.getEntriesByType('navigation')[0] || {};
     const fcp = (performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0;
     const res = performance.getEntriesByType('resource');
@@ -152,6 +156,12 @@ try {
       totalTransferKB: Math.round(sum(res) / 1024),
       cards: document.querySelectorAll('.card').length,
       liteKB: Math.round((data.find((r) => r.name.includes('-lite.js')) || {}).encodedBodySize / 1024) || 0,
+      // 测量有效性：SW 已被注册/接管时，第二次导航可能走缓存，数据不可比。
+      // 服务端已对 /sw.js 返回 404，正常应为 0；非 0 时输出里的数字要打折扣看。
+      swRegs: navigator.serviceWorker
+        ? (await navigator.serviceWorker.getRegistrations()).length
+        : 0,
+      swControlled: !!(navigator.serviceWorker && navigator.serviceWorker.controller),
     };
   })()`);
 
@@ -180,4 +190,5 @@ if (WANT_JSON) {
   console.log(`  DOMContentLoaded：${Math.round(record.dcl)} ms · load：${Math.round(record.load)} ms`);
   console.log(`  数据请求 ${record.dataRequests} 个 / ${record.dataTransferKB} KB（lite ${record.liteKB} KB）`);
   console.log(`  全部请求 ${record.totalRequests} 个 / ${record.totalTransferKB} KB；已渲染卡片 ${record.cards} 张`);
+  console.log(`  SW 注册 ${record.swRegs} 个${record.swRegs ? '（第二次导航可能命中 SW 缓存，数字仅供参考）' : ''} · controller=${record.swControlled}`);
 }
