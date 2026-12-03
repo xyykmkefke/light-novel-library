@@ -13,10 +13,12 @@ if (start < 0 || end < 0) {
 }
 const source = html.slice(start, end);
 const STATUS = { want: '想读', doing: '在读', done: '读完', drop: '弃读' };
+const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const mergeRemoteState = new Function(
   'STATUS',
+  'hasOwn',
   `${source}\nreturn mergeRemoteState;`,
-)(STATUS);
+)(STATUS, hasOwn);
 
 const metaStart = html.indexOf('// #meta-core-start');
 const metaEnd = html.indexOf('// #meta-core-end');
@@ -40,6 +42,14 @@ const idxRetryTargets = new Function(
   `${html.slice(idxStart, idxEnd)}\nreturn idxRetryTargets;`,
 )();
 
+// 导入合并（已有条目）：守「写书评时同步抬 rvU」——否则自动云同步会把它判旧覆盖。
+const imStart = html.indexOf('// #import-merge-start');
+const imEnd = html.indexOf('// #import-merge-end');
+if (imStart < 0 || imEnd < 0) {
+  console.error('未在 index.html 找到导入合并逻辑标记');
+  process.exit(1);
+}
+
 // 本地记录的读回归一化：格式/藏书的标记时间（mu）是同步冲突判据，
 // 读回时丢掉会让标记时间每次刷新归零，必须单独守。
 const entryStart = html.indexOf('// #entry-core-start');
@@ -52,8 +62,14 @@ const FORMATS = { paper: '纸质', ebook: '电子', web: 'Web', audio: '有声' 
 const normalizeEntry = new Function(
   'STATUS',
   'FORMATS',
+  'hasOwn',
   `${html.slice(entryStart, entryEnd)}\nreturn normalizeEntry;`,
-)(STATUS, FORMATS);
+)(STATUS, FORMATS, hasOwn);
+
+const mergeImportedEntry = new Function(
+  'FORMATS',
+  `${html.slice(imStart, imEnd)}\nreturn mergeImportedEntry;`,
+)(FORMATS);
 
 let passed = 0;
 let failed = 0;
@@ -380,6 +396,32 @@ test('索引重试按查询类型重拉全部缺失索引', () => {
   assert(idxRetryTargets('文学少女', st({ au: true })).length === 0, '作者索引就绪时应为空');
   // 现有口径：索引判定只认小写拉丁（与 pendingIdxFor / failedIdxFor 一致）
   assert(idxRetryTargets('GRIDMAN', st({})).join(',') === 'au', '大写查询按 CJK 口径处理');
+});
+
+test('导入书评时同步抬高 rvU，避免自动同步把它判旧覆盖', () => {
+  const cur = { r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0, u: 100 };
+  mergeImportedEntry(cur, { review: '导入短评', note: '导入笔记', rating: 8, reviewUpdatedAt: 500 });
+  assert(cur.rv === '导入短评' && cur.nt === '导入笔记' && cur.r === 8, JSON.stringify(cur));
+  assert(cur.rvU === 500, `rvU=${cur.rvU}`);
+  // 本地已有书评：不覆盖内容，也不改动时间戳
+  const keep = { r: 9, rv: '本地短评', nt: '', rvU: 900 };
+  mergeImportedEntry(keep, { review: '远端', reviewUpdatedAt: 100 });
+  assert(keep.rv === '本地短评' && keep.rvU === 900, JSON.stringify(keep));
+  // 旧备份没有 reviewUpdatedAt 时退回 updatedAt；两者都没有也不产生 NaN
+  const legacy = { r: 0, rv: '', nt: '', rvU: 0 };
+  mergeImportedEntry(legacy, { review: '旧备份', updatedAt: 700 });
+  assert(legacy.rvU === 700, `legacy rvU=${legacy.rvU}`);
+  const bare = { r: 0, rv: '', nt: '', rvU: 0 };
+  mergeImportedEntry(bare, { review: '无戳' });
+  assert(bare.rvU === 0, `bare rvU=${bare.rvU}`);
+});
+
+test('原型链键不当作合法枚举', () => {
+  // STATUS/FORMATS 是普通对象字面量，__proto__/constructor/toString 继承键也是真值。
+  assert(normalizeEntry({ s: '__proto__' }).s === 'done', 'status=__proto__ 应回退 done');
+  assert(normalizeEntry({ s: 'constructor' }).s === 'done', 'status=constructor 应回退 done');
+  assert(normalizeEntry({ s: 'done', fm: '__proto__' }).fm === '', 'fm=__proto__ 应回退空');
+  assert(normalizeEntry({ s: 'done', fm: 'toString' }).fm === '', 'fm=toString 应回退空');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
