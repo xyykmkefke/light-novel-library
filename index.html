@@ -3503,6 +3503,29 @@
   // 失败与「未加载」必须分开：否则详情页会静默丢字段，用户以为数据本身缺失
   var extraFailed = false;
   var extraAttempts = 0;
+  // 详情字段压到单条上：extra 先到、分片后到都要走同一份逻辑。
+  // 旧实现只在 extra 的 onload 里遍历当时的 DATA —— rest / volumes / rn 后到的
+  // 条目永远拿不到 pub/line/isbn/jd，详情静默缺出版社/书系，按出版社/书系
+  // 搜索也会漏掉这些条目。
+  var loadedExtra = null;
+  // #extra-replay-start
+  function applyExtraToItem(x, extra) {
+    var fields = extra && extra[String(x.i)];
+    if (!fields) return false;
+    // 先补纠错快照里的上游值，「恢复上游」才回得去
+    if (x.__mo_applied) {
+      Object.keys(fields).forEach(function (key) {
+        if (Object.prototype.hasOwnProperty.call(x.__mo_applied, key) &&
+          x.__mo_applied[key] == null) {
+          x.__mo_applied[key] = fields[key];
+        }
+      });
+    }
+    Object.keys(fields).forEach(function (key) { x[key] = fields[key]; });
+    if (metaMap[String(x.i)]) applyMetaOverride(x);
+    return true;
+  }
+  // #extra-replay-end
   function loadExtra(force) {
     if (extraLoaded) return Promise.resolve();
     // 已失败时不自动重试：否则「失败 → 重绘 → 又调 loadExtra → 又失败」会成死循环，
@@ -3517,22 +3540,8 @@
       // 前两次走原地址以复用 Service Worker 缓存（离线可恢复），第三次起带时间戳绕过坏缓存
       script.src = 'data/light-novels-extra.js' + (attempt > 2 ? '?v=' + Date.now() : '');
       script.onload = function () {
-        var extra = window.LN_EXTRA || {};
-        DATA.forEach(function (x) {
-          var fields = extra[String(x.i)];
-          if (!fields) return;
-          // 详情包后到：先把上游值记进纠错快照，再压上本地覆盖，「恢复上游」才回得去
-          if (x.__mo_applied) {
-            Object.keys(fields).forEach(function (key) {
-              if (Object.prototype.hasOwnProperty.call(x.__mo_applied, key) &&
-                x.__mo_applied[key] == null) {
-                x.__mo_applied[key] = fields[key];
-              }
-            });
-          }
-          Object.keys(fields).forEach(function (key) { x[key] = fields[key]; });
-          if (metaMap[String(x.i)]) applyMetaOverride(x);
-        });
+        loadedExtra = window.LN_EXTRA || {};
+        DATA.forEach(function (x) { applyExtraToItem(x, loadedExtra); });
         extraLoaded = true;
         extraFailed = false;
         window.__LN_EXTRA_READY = true;
@@ -3586,6 +3595,7 @@
           if (!id || byId.has(id)) return;
           if (v.img && !/^https?:/.test(v.img)) v.img = 'https://bgmimg.anibt.net/r/400/' + v.img;
           applyMetaOverride(v);
+          if (loadedExtra) applyExtraToItem(v, loadedExtra);
           DATA.push(v);
           byId.set(id, v);
           added += 1;
@@ -3652,6 +3662,7 @@
           var id = String(v && v.i);
           if (!id || byId.has(id)) return;
           applyMetaOverride(v);
+          if (loadedExtra) applyExtraToItem(v, loadedExtra);
           DATA.push(v);
           byId.set(id, v);
           added += 1;
@@ -3725,6 +3736,7 @@
           if (v.img && !/^https?:/.test(v.img)) v.img = 'https://bgmimg.anibt.net/r/400/' + v.img;
           if (Array.isArray(chMap[id])) v.ch = chMap[id];
           applyMetaOverride(v);
+          if (loadedExtra) applyExtraToItem(v, loadedExtra);
           DATA.push(v);
           byId.set(id, v);
           added += 1;
