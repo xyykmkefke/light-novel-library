@@ -4,7 +4,8 @@
 //   3) 从 extra 包抽出作者/插图，生成独立的 light-novels-au.js 小包（搜索框聚焦时预取）
 // 用法：node scripts/build-search-index.mjs
 // 幂等：可重复运行，会就地更新 data/light-novels.js 与 -lite.js 的 py 字段。
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinyin } from 'pinyin-pro';
@@ -178,7 +179,7 @@ export async function buildSearchIndex() {
 
   // 主数据文件（构建输入，保留完整字段）
   const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
-  await writeFile(FULL_FILE, header +
+  await writeFileAtomic(FULL_FILE, header +
     `window.LN_META = ${JSON.stringify({ ...meta, generatedAt: new Date().toISOString() })};\n` +
     `window.LN_DATA = ${JSON.stringify(all)};\n`, 'utf8');
 

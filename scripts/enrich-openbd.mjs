@@ -2,7 +2,8 @@
 // 用法：node scripts/enrich-openbd.mjs
 // 读取 data/light-novels-extra.js，按 ISBN 批量查询 openBD，把结果写回 extra 包。
 // 结果按 ISBN 缓存在 data/build/openbd/，可重复运行增量补齐。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -112,7 +113,7 @@ for (let i = 0; i < targets.length; i += BATCH) {
         img: String(summary.cover || '').trim(),
       } : null;
       missing[k].data = record;
-      await writeFile(cacheFile(missing[k].isbn), JSON.stringify(record), 'utf8');
+      await writeFileAtomic(cacheFile(missing[k].isbn), JSON.stringify(record), 'utf8');
     }
     await sleep(DELAY_MS);
   }
@@ -144,6 +145,6 @@ for (let i = 0; i < targets.length; i += BATCH) {
 }
 
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
-await writeFile(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
+await writeFileAtomic(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
 console.log(`openBD 完成：查询 ${queried} 条，命中 ${found} 条，补书系 ${lineFilled}、出版社 ${pubFilled}、日文版首发 ${jdFilled}，有封面 ${coverCount}`);
 console.log(`已写回 ${path.relative(ROOT, EXTRA_FILE)}`);

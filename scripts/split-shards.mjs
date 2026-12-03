@@ -4,7 +4,8 @@
 //   - light-novels-au.js ：作者/插图索引（id → [作者, 插图]），搜索框聚焦时预取
 // 三个索引包不进 lite：lite 只保留「首字母」这一个轻量索引，保持首屏体积不变。
 // 用法：node scripts/split-shards.mjs
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -41,16 +42,16 @@ const stripCh = (x) => x;
 const lite = core.filter((x) => !x.c && !x.gn && !x.ver);
 const rest = core.filter((x) => x.c || x.gn || x.ver);
 
-await writeFile(path.join(DATA, 'light-novels-lite.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-lite.js'), HEADER +
   `window.LN_META = ${JSON.stringify(meta)};\n` +
   `window.LN_DATA = ${JSON.stringify(lite)};\n`, 'utf8');
-await writeFile(path.join(DATA, 'light-novels-rest.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-rest.js'), HEADER +
   `window.LN_REST = ${JSON.stringify(rest)};\n`, 'utf8');
-await writeFile(path.join(DATA, 'light-novels-ch.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-ch.js'), HEADER +
   `window.LN_CH = ${JSON.stringify(chPack)};\n`, 'utf8');
-await writeFile(path.join(DATA, 'light-novels-pyf.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-pyf.js'), HEADER +
   `window.LN_PYF = ${JSON.stringify(pyFull)};\n`, 'utf8');
-await writeFile(path.join(DATA, 'light-novels-rpy.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-rpy.js'), HEADER +
   `window.LN_RPY = ${JSON.stringify(pyRoman)};\n`, 'utf8');
 
 // 作者索引小包：只放「条目 id → [作者, 插图]」。
@@ -67,7 +68,7 @@ all.forEach((x) => {
   if (!au && !il) return;
   auPack[String(x.i)] = il ? [au, il] : [au];
 });
-await writeFile(path.join(DATA, 'light-novels-au.js'), HEADER +
+await writeFileAtomic(path.join(DATA, 'light-novels-au.js'), HEADER +
   `window.LN_AU = ${JSON.stringify(auPack)};\n`, 'utf8');
 
 console.log('拆分完成：' +

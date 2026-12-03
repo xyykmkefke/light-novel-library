@@ -3,7 +3,8 @@
 // 读取 data/build/ranobedb-catalog/page-*.json（由 build-ranobedb.mjs 抓取），
 // 按日文原名精确匹配核心条目，产物写入 data/ranobedb-counts.json，由 clean-series 应用。
 // 只填空值；册数取 max(RanobeDB 卷数, 本地子卷数)，避免比实际子卷少而提前触发「读完」。
-import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -77,5 +78,5 @@ for (const item of core) {
   if (Object.keys(entry).length) counts[String(item.i)] = entry;
 }
 
-await writeFile(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats, counts })}\n`, 'utf8');
+await writeFileAtomic(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats, counts })}\n`, 'utf8');
 console.log(`RanobeDB 册数：目录 ${stats.catalog} 个系列，同名命中 ${stats.matched} 条，补册数 ${stats.vFilled}、首发日 ${stats.dFilled} → ${path.relative(ROOT, OUT_FILE)}`);

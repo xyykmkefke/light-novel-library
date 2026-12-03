@@ -6,11 +6,11 @@
 // 先写同目录临时文件再 rename，中断时原文件要么还是旧的、要么是完整的新文件。
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
-export async function writeFileAtomic(file, text) {
+export async function writeFileAtomic(file, text, encoding = 'utf8') {
   // 临时文件必须和目标同目录（同一文件系统），否则 rename 可能跨盘失败。
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
   try {
-    await writeFile(tmp, text, 'utf8');
+    await writeFile(tmp, text, encoding);
     await rename(tmp, file);
   } catch (err) {
     try { await unlink(tmp); } catch { /* 临时文件可能根本没建出来 */ }

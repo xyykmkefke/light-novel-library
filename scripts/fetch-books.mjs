@@ -6,7 +6,8 @@
 // 只在「小说」标签出现、没有「轻小说」标签的条目标记为 gn（一般小说），默认隐藏。
 // 已抓取的分页与系列关联会自动跳过，可重复运行增量补齐。
 
-import { mkdir, writeFile, readFile, access, rm, readdir } from 'node:fs/promises';
+import { mkdir, readFile, access, rm, readdir } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
 import { genreIdsFromNames, rawTagNames } from './genres.mjs';
@@ -299,13 +300,13 @@ async function collectTag(tag, cachedPartitions, state) {
       let page;
       if (index === 0 && firstPage) {
         page = firstPage;
-        await writeFile(cacheFile, JSON.stringify(page), 'utf8');
+        await writeFileAtomic(cacheFile, JSON.stringify(page), 'utf8');
       } else if (!REFRESH && await exists(cacheFile)) {
         page = JSON.parse(await readFile(cacheFile, 'utf8'));
       } else {
         const data = await requestPage(partition, offset, tag.name);
         page = (Array.isArray(data.data) ? data.data : []).map(slim);
-        await writeFile(cacheFile, JSON.stringify(page), 'utf8');
+        await writeFileAtomic(cacheFile, JSON.stringify(page), 'utf8');
       }
       for (const item of Array.isArray(page) ? page : []) {
         const id = String(item.i);
@@ -403,7 +404,7 @@ async function main() {
         try {
           const raw = await requestRelations(item.i);
           rel = Array.isArray(raw) ? raw : [];
-          await writeFile(cacheFile, JSON.stringify(rel), 'utf8');
+          await writeFileAtomic(cacheFile, JSON.stringify(rel), 'utf8');
           fetched += 1;
         } catch (err) {
           failed += 1;
@@ -423,7 +424,7 @@ async function main() {
 
   metaInfo.total = all.length;
   metaInfo.general = all.filter((x) => x.gn).length;
-  await writeFile(metaFile, JSON.stringify(metaInfo), 'utf8');
+  await writeFileAtomic(metaFile, JSON.stringify(metaInfo), 'utf8');
 
   const stats = await buildData(all, relations, { volumePack: buildMissingVolumes(all, relations) });
   console.log(`完成：${stats.total} 条（系列 ${stats.series} / 单册 ${stats.singles} / 子卷 ${stats.children} / 默认可见 ${stats.visible}）`);

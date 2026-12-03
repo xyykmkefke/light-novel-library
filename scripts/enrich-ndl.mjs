@@ -5,7 +5,8 @@
 // 两种查询：
 //   1) 只有日文原名、没有 ISBN 的条目：标题检索，必须精确同名才采纳；
 //   2) 有 ISBN 但缺文库名：ISBN 反查，取 dcndl:seriesTitle。
-import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { mkdir, readFile, access } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -87,7 +88,7 @@ async function cachedGet(key, url) {
       await sleep(attempt * 3000);
     }
   }
-  await writeFile(file, xml, 'utf8');
+  await writeFileAtomic(file, xml, 'utf8');
   await sleep(DELAY);
   return xml;
 }
@@ -144,7 +145,7 @@ if (process.argv.includes('--mode=dates')) {
   try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* 首次运行 */ }
   const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
   const checked = new Set(Array.isArray(prev.checked) ? prev.checked.map(String) : Object.keys(fills));
-  const persist = () => writeFile(OUT, `${JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked], fills })}\n`, 'utf8');
+  const persist = () => writeFileAtomic(OUT, `${JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked], fills })}\n`, 'utf8');
   let dateChecked = new Set();
   try { dateChecked = new Set(JSON.parse(await readFile(PROGRESS, 'utf8')).checked.map(String)); } catch { /* 首次 */ }
   const targets = core.filter((x) => {
@@ -184,12 +185,12 @@ if (process.argv.includes('--mode=dates')) {
     dateChecked.add(String(x.i));
     if ((i + 1) % 25 === 0) {
       await persist();
-      await writeFile(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
+      await writeFileAtomic(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
       console.log(`日期进度 ${i + 1}/${targets.length}：命中 ${hit}`);
     }
   }
   await persist();
-  await writeFile(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
+  await writeFileAtomic(PROGRESS, JSON.stringify({ checked: [...dateChecked] }), 'utf8');
   console.log(`NDL 日期完成：本轮 ${targets.length} 条，补日期 ${hit}，无结果 ${miss}，累计候选 ${Object.keys(fills).length}`);
   process.exit(0);
 }
@@ -213,7 +214,7 @@ try {
   const prev = JSON.parse(await readFile(PROGRESS_FILE, 'utf8'));
   if (Array.isArray(prev.checked)) prev.checked.forEach((id) => checked.add(String(id)));
 } catch { /* 首次运行 */ }
-const persistChecked = () => writeFile(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
+const persistChecked = () => writeFileAtomic(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
 const targets = [
   ...noIsbn.map((x) => ({ x, mode: 'title' })),
   ...noLine.map((x) => ({ x, mode: 'isbn' })),
@@ -221,7 +222,7 @@ const targets = [
 
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
 async function flush() {
-  await writeFile(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
+  await writeFileAtomic(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
 }
 
 console.log(`NDL 目标：缺 ISBN ${noIsbn.length} 条，缺文库 ${noLine.length} 条，本轮 ${targets.length} 条`);

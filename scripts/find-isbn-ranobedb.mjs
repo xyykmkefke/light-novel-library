@@ -1,7 +1,8 @@
 // 用 RanobeDB 公共 API 为缺少 ISBN 的条目补 ISBN
 // 用法：node scripts/find-isbn-ranobedb.mjs [--limit=300]
 // 单册补 isbn；系列补首卷 isbn（fisbn）。只读查询，结果按标题缓存在 data/build/ranobedb/。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
@@ -70,7 +71,7 @@ async function searchReleases(title) {
     }
   }
   const releases = Array.isArray(data?.releases) ? data.releases : [];
-  await writeFile(file, JSON.stringify({ title, releases }), 'utf8');
+  await writeFileAtomic(file, JSON.stringify({ title, releases }), 'utf8');
   await sleep(DELAY_MS);
   return { title, releases };
 }
@@ -101,7 +102,7 @@ let matched = 0;
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
 // 每 20 条写回一次，长任务中断也不会丢掉已查到的 ISBN
 async function flush() {
-  await writeFile(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
+  await writeFileAtomic(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
 }
 
 for (let i = 0; i < targets.length; i += 1) {

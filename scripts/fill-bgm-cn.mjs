@@ -4,7 +4,8 @@
 //   1) RanobeDB 系列详情缓存里的繁中标题（离线、零请求），按日文原名精确匹配后转简体；
 //   2) Bangumi 搜索：同一条目名（日文原名完全一致）的另一个条目若带 name_cn，则采纳。
 // 产物 data/cn-fills.json（由 clean-series 应用，只填空值），缓存可续跑。
-import { mkdir, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import { createHash } from 'node:crypto';
 import OpenCC from 'opencc-js';
 import path from 'node:path';
@@ -108,7 +109,7 @@ async function search(keyword) {
   }
   const list = Array.isArray(data?.data) ? data.data : [];
   await mkdir(CACHE_DIR, { recursive: true });
-  await writeFile(file, JSON.stringify(list), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(list), 'utf8');
   await sleep(DELAY);
   return list;
 }
@@ -143,11 +144,11 @@ for (let i = 0; i < targets.length; i += 1) {
     missed += 1;
   }
   if ((i + 1) % 25 === 0) {
-    await writeFile(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats: { limit: LIMIT, hit, missed }, checked: [...checked], fills })}\n`, 'utf8');
+    await writeFileAtomic(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats: { limit: LIMIT, hit, missed }, checked: [...checked], fills })}\n`, 'utf8');
     console.log(`进度 ${i + 1}/${targets.length}：命中 ${hit}`);
   }
 }
 
-await writeFile(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats: { limit: LIMIT, hit, missed }, checked: [...checked], fills })}\n`, 'utf8');
+await writeFileAtomic(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats: { limit: LIMIT, hit, missed }, checked: [...checked], fills })}\n`, 'utf8');
 console.log(`中文名补全：RanobeDB ${rnFilled} 条，Bangumi 搜索命中 ${hit} / ${targets.length}，累计候选 ${Object.keys(fills).length} 条`);
 if (samples.length) console.log('样例：\n' + samples.join('\n'));

@@ -1,7 +1,8 @@
 // 用 Bangumi 详情接口补搜索页缺失的字段（日期 / 作者 / 出版社 / 封面等）
 // 用法：node scripts/enrich-bgm-detail.mjs [--fields=date,author,publisher,cover] [--all] [--limit=1000] [--delay=900] [--refresh]
 // 只读查询；原始结果缓存在 data/build/bgm-subject/，候选写入 data/bgm-detail-fills.json（随仓库提交）
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -98,7 +99,7 @@ async function fetchSubject(id) {
       await sleep(attempt * 1500);
     }
   }
-  await writeFile(file, JSON.stringify(data), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(data), 'utf8');
   await sleep(DELAY);
   return data;
 }
@@ -186,12 +187,12 @@ for (let i = 0; i < targets.length; i += 1) {
   }
   if (Object.keys(got).length) fills[String(x.i)] = got;
   if ((i + 1) % 20 === 0) {
-    await writeFile(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), checked: i + 1, stats, datePrecision, fills }, null, 0), 'utf8');
+    await writeFileAtomic(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), checked: i + 1, stats, datePrecision, fills }, null, 0), 'utf8');
     console.log(`进度 ${i + 1}/${targets.length}：已补 ${Object.keys(fills).length} 条`);
   }
 }
 
-await writeFile(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), checked: targets.length, stats, datePrecision, unparsed, fills }, null, 0), 'utf8');
+await writeFileAtomic(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), checked: targets.length, stats, datePrecision, unparsed, fills }, null, 0), 'utf8');
 console.log(`详情补全完成：查询 ${targets.length} 条，候选 ${Object.keys(fills).length} 条`);
 console.log('字段命中：', JSON.stringify(stats));
 console.log('日期精度：', JSON.stringify(datePrecision), unparsed.length ? `未解析 ${unparsed.length} 条` : '');

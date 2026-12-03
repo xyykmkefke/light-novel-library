@@ -1,7 +1,8 @@
 // 为卷包补齐发售日与缺失封面：逐卷查 Bangumi 详情，候选写入 data/volume-fills.json
 // 用法：node scripts/enrich-volume-dates.mjs [--limit=8000] [--delay=900] [--concurrency=3]
 // 只读查询；详情缓存复用 data/build/bgm-subject/，可中断续跑（已查过的 ID 记在 checked 里）。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -85,7 +86,7 @@ async function fetchSubject(id) {
     }
   }
   await mkdir(CACHE_DIR, { recursive: true });
-  await writeFile(file, JSON.stringify(data), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(data), 'utf8');
   await sleep(DELAY);
   return data;
 }
@@ -112,7 +113,7 @@ const stats = { queried: 0, hitDate: 0, hitImg: 0, empty: 0 };
 let flushChain = Promise.resolve();
 function flush() {
   // 串行写盘，避免多个 worker 同时写同一文件
-  flushChain = flushChain.then(() => writeFile(OUT_FILE, `${JSON.stringify({
+  flushChain = flushChain.then(() => writeFileAtomic(OUT_FILE, `${JSON.stringify({
     generatedAt: new Date().toISOString(),
     stats,
     checked: [...checked],
