@@ -4317,6 +4317,7 @@
   var toastTimer = null;
 
   // 兼容旧版数据：数字表示加入时间，视为「读完」；保留阅读进度与最后更新时间
+  // #entry-core-start
   function normalizeEntry(v) {
     if (v == null) return null;
     if (typeof v === 'object') {
@@ -4332,14 +4333,19 @@
         nt: String(v.nt || '').slice(0, 1000),
         rvU: Math.max(0, Math.round(Number(v.rvU) || 0)),
         fm: FORMATS[v.fm] ? v.fm : '',
-        ow: v.ow ? 1 : 0
+        ow: v.ow ? 1 : 0,
+        // 格式 / 藏书的标记时间必须保留：云同步按 mu 决定「谁更新」，
+        // 读回时丢掉就等于每次刷新后标记时间归零，别的设备一次旧推送
+        // 就能把本机刚选的格式/藏书覆盖回去（v1.27.x 加 mu 时漏了这一处）。
+        mu: Math.max(0, Math.round(Number(v.mu) || 0))
       };
     }
     return {
       s: 'done', t: Number(v) || Date.now(), vol: 0, u: Number(v) || Date.now(), f: 0,
-      r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0
+      r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0
     };
   }
+  // #entry-core-end
 
   function loadMine() {
     try {
