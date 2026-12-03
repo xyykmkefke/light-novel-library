@@ -4,6 +4,7 @@
 // 这里让"同一时刻只有一轮验收能用浏览器"：抢不到端口就排队等待（默认最多 10 分钟）。
 // 释放方式：进程退出（含 Ctrl-C / 异常）自动关闭监听端口；也可以显式 releaseBrowserLock()。
 import net from 'node:net';
+import { killSpawnedBrowsers } from './browser.mjs';
 
 const LOCK_PORT = 47811;
 let server = null;
@@ -52,6 +53,13 @@ export function releaseBrowserLock() {
 
 // 进程结束即释放，避免异常路径把锁留下。
 process.on('exit', releaseBrowserLock);
+// Ctrl-C / SIGTERM 时不能只放锁：process.exit 会跳过各脚本 finally 里的 child.kill()，
+// 端口一空出、旧浏览器还在跑，下一个仓的验收会再起一个 —— 正是这把锁要防的重叠。
+// 先杀掉本次进程启动的浏览器进程树，再释放端口。
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => { releaseBrowserLock(); process.exit(130); });
+  process.on(sig, () => {
+    try { killSpawnedBrowsers(); } catch { /* 清理失败也要放锁 */ }
+    releaseBrowserLock();
+    process.exit(130);
+  });
 }

@@ -8,7 +8,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -44,7 +44,50 @@ export function browserArgs({ cdpPort, profile, url, windowSize = '1440,1100' })
 }
 
 export function launchBrowser(exe, options) {
-  return spawn(exe, browserArgs(options), { stdio: 'ignore' });
+  const child = spawn(exe, browserArgs(options), { stdio: 'ignore' });
+  spawned.push({ child, profile: options && options.profile });
+  child.once('exit', () => {
+    const i = spawned.findIndex((x) => x.child === child);
+    if (i >= 0) spawned.splice(i, 1);
+  });
+  return child;
+}
+
+// 本次进程启动过的浏览器。用于异常/信号退出时补杀 —— 否则端口锁释放了、
+// 0.2–0.8GB 的浏览器还在跑，同一时刻又起一个，正是锁要防的重叠。
+const spawned = [];
+
+// 杀掉浏览器进程树。
+//
+// 不能只 taskkill /PID child.pid /T：Edge 首次用新的 --user-data-dir 启动时，
+// spawn 出来的可能只是 launcher，它拉起真正的 browser 后自己就退了；pid 一失效，
+// /T 展开不到任何子进程（taskkill 仍可能返回 0，看起来像处理过了）。
+// 兜底按「命令行里含本轮 profile 目录名」匹配进程，不依赖父子关系与 pid 是否还活着。
+export function killBrowserTree(child, profileDir) {
+  if (process.platform !== 'win32') {
+    try { child?.kill(); } catch {}
+    return;
+  }
+  if (child && child.pid) {
+    try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {}
+  }
+  if (!profileDir) return;
+  // 用目录名而非完整路径：profile 目录名带 pid + 时间戳，本身唯一且不含反斜杠；
+  // 拼完整路径时 `\` 在 PowerShell -like 里是字面量，替换成 `\\` 反而永远匹配不到。
+  const tag = path.basename(profileDir);
+  const ps = [
+    'Get-CimInstance Win32_Process -Filter "Name=\'msedge.exe\'"',
+    `| Where-Object { $_.CommandLine -like '*${tag}*' }`,
+    '| ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }',
+  ].join(' ');
+  try {
+    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'ignore' });
+  } catch {}
+}
+
+export function killSpawnedBrowsers() {
+  const list = spawned.splice(0, spawned.length);
+  list.forEach(({ child, profile }) => killBrowserTree(child, profile));
 }
 
 // 静态服务：基线端口被占就向后顺延，端口不进页面（页面走相对路径），换端口不影响断言
