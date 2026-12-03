@@ -3,8 +3,9 @@
 //   node scripts/fetch-ranobedb-detail.mjs --shard=1 --shards=4
 //   node scripts/fetch-ranobedb-detail.mjs --limit=100
 // 只读接口 + 本地缓存，缓存到 data/build/ranobedb-series-detail/{rid}.json（可中断续跑）
-import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { writeFileAtomic, hasValidJson } from './lib/fs-atomic.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const RN_FILE = path.join(ROOT, 'data', 'light-novels-rn.js');
@@ -24,15 +25,6 @@ const DELAY_MS = Math.max(300, Number(arg('delay', 1100)) || 1100);
 const REFRESH = process.argv.includes('--refresh');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function exists(file) {
-  try {
-    await access(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 // 只保留构建需要的字段，避免 8 千多个 10 KB 级原始响应占满磁盘
 function trim(series) {
@@ -96,12 +88,14 @@ let skipped = 0;
 for (const id of targets) {
   done += 1;
   const file = path.join(CACHE_DIR, `${id}.json`);
-  if (!REFRESH && await exists(file)) {
+  // 只按 exists() 跳过时，中断留下的半截 JSON 会被永久当成「已完成」：
+  // 该系列之后再也不会重抓，构建里就一直缺它。内容解析失败按缺失处理。
+  if (!REFRESH && await hasValidJson(file)) {
     skipped += 1;
     continue;
   }
   const record = await fetchSeries(id);
-  await writeFile(file, JSON.stringify(record), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(record));
   fetched += 1;
   if (done % 100 === 0) console.log(`  进度 ${done}/${targets.length}（新抓 ${fetched}，跳过 ${skipped}）`);
   await sleep(DELAY_MS);

@@ -1,10 +1,11 @@
 // 用 RanobeDB 补齐现有日文系列的缺失卷，输出 data/ranobedb-volume-fixes.json
 // 用法：node scripts/fill-ranobedb-volumes.mjs [--dry]
 // 只接受系列标题精确同名；卷目按日文原名与发售日筛选，不修改 Bangumi 数据。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SEARCH_CACHE = path.join(ROOT, 'data', 'build', 'ranobedb-series');
@@ -17,6 +18,14 @@ const DRY = process.argv.includes('--dry');
 const VOLUME_ID_BASE = 810000000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 上游响应里的 id 不可信：search 结果里的 series.id 会直接拼进缓存文件名
+// （path.join(DETAIL_CACHE, `${id}.json`)），id="../../x" 就能写到缓存目录外，
+// 后续 readJson 也会跟着读到仓库外。只接受正的安全整数，其余按「未匹配」跳过。
+function safeUpstreamId(value) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
 
 function norm(value) {
   return String(value || '').normalize('NFKC').toLowerCase()
@@ -46,7 +55,7 @@ async function cachedFetch(url, file, key) {
       const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      await writeFile(file, JSON.stringify(data), 'utf8');
+      await writeFileAtomic(file, JSON.stringify(data));
       await sleep(DELAY_MS);
       return data;
     } catch (err) {
@@ -71,7 +80,9 @@ async function searchSeries(title) {
 }
 
 async function seriesDetail(id) {
-  return cachedFetch(`${BASE}/series/${id}`, path.join(DETAIL_CACHE, `${id}.json`), `series/${id}`);
+  const n = safeUpstreamId(id);
+  if (!n) throw new Error(`上游 series.id 非法：${id}`);
+  return cachedFetch(`${BASE}/series/${n}`, path.join(DETAIL_CACHE, `${n}.json`), `series/${n}`);
 }
 
 function pickSeries(list, title) {
@@ -114,10 +125,18 @@ for (let index = 0; index < targets.length; index += 1) {
     console.log(`进度 ${index + 1}/${targets.length}：${title} 未匹配`);
     continue;
   }
-  const detail = await seriesDetail(hit.id);
+  const seriesId = safeUpstreamId(hit.id);
+  if (!seriesId) {
+    unmatched.push(`${item.i} ${item.cn || item.n}`);
+    console.log(`进度 ${index + 1}/${targets.length}：${title} 上游 series.id 非法，跳过`);
+    continue;
+  }
+  const detail = await seriesDetail(seriesId);
   const series = detail?.series || {};
   const books = (Array.isArray(series.books) ? series.books : [])
     .filter((b) => b && String(b.title_orig || '').trim())
+    // 卷 id 同样来自上游：非正安全整数会让 VOLUME_ID_BASE + id 变成 NaN/重复 ID
+    .filter((b) => safeUpstreamId(b.id) > 0)
     .filter((b) => !b.book_type || b.book_type === 'main')
     .filter((b) => {
       const d = b.c_release_dates?.ja || b.c_release_date;
@@ -133,7 +152,7 @@ for (let index = 0; index < targets.length; index += 1) {
   const picked = missing.slice(0, cap).map((b) => {
     const filename = b.image && b.image.filename;
     return {
-      i: VOLUME_ID_BASE + Number(b.id),
+      i: VOLUME_ID_BASE + safeUpstreamId(b.id),
       n: String(b.title_orig).trim(),
       cn: '',
       d: fmtDate(b.c_release_dates?.ja || b.c_release_date),
@@ -166,7 +185,7 @@ const payload = {
   license: 'ODbL',
   parents,
 };
-if (!DRY) await writeFile(OUT_FILE, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+if (!DRY) await writeFileAtomic(OUT_FILE, JSON.stringify(payload, null, 2) + '\n');
 
 console.log(`目标系列 ${targets.length}；本次新增 ${added} 卷；累计 ${Object.keys(parents).length} 个系列 / ${kept + added} 卷`);
 console.log(`未匹配 ${unmatched.length} 个：${unmatched.slice(0, 12).join('；')}`);
