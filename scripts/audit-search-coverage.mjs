@@ -158,6 +158,26 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
   const total = await c.evaluate('window.__lnAudit.count()');
   console.log(`\n全库 ${total} 条，开始逐条审计\n`);
 
+  // 审计前提：rest 分片与三个索引包必须真的到位。
+  // __lnLoadRest() 在 404/503 时也 resolve，旧实现只打印「全库 N 条」就继续：
+  // 此时 N 只是首屏 2146 条，逐条审计在子集上照样全绿，与「全量」标题不符。
+  section('审计前提');
+  const fullState = await c.evaluate(`(() => {
+    const st = window.__lnIdxState ? window.__lnIdxState() : {};
+    return {
+      rest: window.__LN_REST_READY === true,
+      total: (window.LN_DATA || []).length,
+      meta: Number((window.LN_META || {}).count) || 0,
+      idx: { au: !!(st.au && st.au.ready), pyf: !!(st.pyf && st.pyf.ready), rpy: !!(st.rpy && st.rpy.ready) },
+    };
+  })()`);
+  const idxOk = fullState.idx.au && fullState.idx.pyf && fullState.idx.rpy;
+  const fullOk = fullState.rest === true && idxOk && fullState.total > 0 && fullState.total >= fullState.meta;
+  record('全库与索引包已就绪（全量审计前提）', fullOk,
+    `rest=${fullState.rest} au=${fullState.idx.au} pyf=${fullState.idx.pyf} rpy=${fullState.idx.rpy} ` +
+    `total=${fullState.total} meta=${fullState.meta}`, []);
+  if (!fullOk) throw new Error('全库或索引包未就绪：按首屏子集审计会全部通过，但结论不成立');
+
   // ============ 1. 繁 → 简 全量 ============
   section('繁简互通（全量逐条）');
   // id 列表：从页面 DATA 取
