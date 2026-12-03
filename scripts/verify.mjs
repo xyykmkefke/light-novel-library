@@ -1708,6 +1708,49 @@ await acquireBrowserLock({ label: 'ln-verify' });
       bulkUndo.after?.rvU === bulkUndo.mid?.rvU,
       JSON.stringify(bulkUndo));
 
+    // ---- 批量「读完」重复执行不能改写已落盘的完成时间 ----
+    //
+    // 旧实现每次批量 done 都写 nowTs：去年读完的书再被批量点一次就从往年搬到今年，
+    // 年度目标、历年读完与月度热力一起偏。卡片菜单与详情里的单本按钮都已用 if (!f)，
+    // 只有批量分支漏了；撤销能救但 toast 过期后无法挽回。
+    const bulkDoneIdem = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const tabMine = document.querySelector('[data-tab="mine"]');
+      if (tabMine) { tabMine.click(); await wake(300); }
+      const read = (id) => JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}')[id] || {};
+      const enterBulk = async () => {
+        const bb = document.getElementById('bulkBtn');
+        if (!bb) return null;
+        if (document.getElementById('bulkBar').hidden) { bb.click(); await wake(250); }
+        const card = document.querySelector('.card[data-id]');
+        if (!card) return null;
+        const box = card.querySelector('.selbox') || card;
+        box.click(); await wake(250);
+        return card.dataset.id;
+      };
+      const id = await enterBulk();
+      if (!id) return { ok: false, reason: 'no-card' };
+      const beforeS = read(id).s;
+      document.querySelector('[data-bulk="doing"]').click(); await wake(300);
+      const id2 = await enterBulk();
+      document.querySelector('[data-bulk="done"]').click(); await wake(300);
+      const first = read(id).f;
+      const id3 = await enterBulk();
+      document.querySelector('[data-bulk="done"]').click(); await wake(300);
+      const second = read(id).f;
+      // 复原：回到原来的状态（若原本不是想读/在读/弃读之一则回到想读）
+      await enterBulk();
+      const back = ['want', 'doing', 'drop'].includes(beforeS) ? beforeS : 'want';
+      const backBtn = document.querySelector('[data-bulk="' + back + '"]');
+      if (backBtn) backBtn.click();
+      await wake(300);
+      return { ok: true, id, sameCard: id === id2 && id === id3, first, second };
+    })()`);
+    check('批量重复标记读完保留首次完成时间',
+      bulkDoneIdem.ok === true && Number(bulkDoneIdem.first) > 0 &&
+      bulkDoneIdem.second === bulkDoneIdem.first,
+      JSON.stringify(bulkDoneIdem));
+
     // ---- 切换筛选后，批量选择必须同步清空 ----
     //
     // 选中书目后改筛选条件（状态 / 搜索 / 只看已收藏…），被选中的书可能已经
