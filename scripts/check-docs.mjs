@@ -68,6 +68,9 @@ const page = await readFile(path.join(ROOT, 'index.html'), 'utf8');
 const problems = [];
 const expect = (label, ok, detail) => { if (!ok) problems.push(`${label}：${detail}`); };
 const hasText = (text, s) => text.includes(s);
+// swName 取不到时是空串，而 hasText(x, '') 恒为 true —— 下面两条缓存名断言会
+// 全部空过，末尾仍打印「均一致」。先单独守一次格式。
+expect('sw.js CACHE 名称格式', swName !== '', 'sw.js 未找到 yuc-ln-shell-vN');
 
 expect('README 核心条数', hasText(readme, `${facts.core} 条核心数据`), `应含「${facts.core} 条核心数据」`);
 expect('README 一般小说', hasText(readme, `${facts.general} 条为仅`), `应含「${facts.general} 条为仅」`);

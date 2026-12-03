@@ -160,13 +160,29 @@ for (const [file, key] of [
   ['data/ndl-date-fills.json', 'fills'],
 ]) {
   try {
-    const doc = JSON.parse(await readFile(path.join(ROOT, file), 'utf8'));
-    const map = doc[key] && typeof doc[key] === 'object' ? doc[key] : {};
+    const raw = await readFile(path.join(ROOT, file), 'utf8');
+    let doc;
+    try {
+      doc = JSON.parse(raw);
+    } catch (err) {
+      // 解析失败曾被外层 catch 当成「文件不存在」跳过：补全产物被写断/截断时
+      // check-data 仍然「问题总数 0」，坏文件会原样发布。
+      issues.extra.push(`${file} 解析失败：${err.message}`);
+      continue;
+    }
+    if (!doc || !doc[key] || typeof doc[key] !== 'object' || Array.isArray(doc[key])) {
+      // 键名改错（如 fills → filled）同样会被当成空表静默跳过。
+      issues.extra.push(`${file} 缺少 ${key} 对象`);
+      continue;
+    }
+    const map = doc[key];
     const stale = Object.keys(map).filter((id) => !fillIds.has(id));
     if (stale.length) {
       issues.extra.push(`${file} 含 ${stale.length} 个已不存在的 ID（${stale.slice(0, 3).join('/')}）`);
     }
-  } catch { /* 没有该文件时跳过 */ }
+  } catch (err) {
+    issues.extra.push(`${file} 读取失败：${err.message}`);
+  }
 }
 
 data.forEach((x, idx) => {

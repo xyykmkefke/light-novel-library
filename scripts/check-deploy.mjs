@@ -93,7 +93,9 @@ for (const file of RUNTIME_FILES) {
 const index = await read('index.html');
 const sw = await read('sw.js');
 const runtimeRefs = new Set(
-  [...`${index}\n${sw}`.matchAll(/(?:data\/light-novels-[a-z]+\.js|vendor\/[a-z0-9-]+\.js)/g)].map((m) => m[0]),
+  // 分片名可能带数字（light-novels-ch2.js 之类）；原来只写 [a-z]+，带数字的名字
+  // 直接漏出扫描范围，后面的「存在/排除」检查也就看不到它。
+  [...`${index}\n${sw}`.matchAll(/(?:data\/light-novels-[a-z0-9_-]+\.js|vendor\/[a-z0-9-]+\.js)/g)].map((m) => m[0]),
 );
 
 if (`${index}\n${sw}`.includes(FULL_CORE)) {
@@ -141,6 +143,11 @@ for (const file of runtimeRefs) {
     problems.push(`页面/SW 引用了不存在的 ${file}`);
   }
   if (isExcluded(file)) problems.push(`页面/SW 引用的文件被排除：${file}`);
+  // 上面的预缓存检查是按 RUNTIME_FILES 遍历的：新增一个分片时只改了页面引用、
+  // 忘了加进清单，它就既不在遍历范围、也不在任何报错里，离线首次打开会缺文件。
+  if (!RUNTIME_FILES.includes(file)) {
+    problems.push(`页面/SW 引用了未列入运行时清单的 ${file}`);
+  }
 }
 
 // 封面图源有两份判据，必须列同一批主机：
