@@ -6044,6 +6044,17 @@
     render();
   }
 
+  // 撤销恢复必须在「现在」重新盖 u：快照里的 u 是操作前的旧值。云同步若已把删除/
+  // 旧状态推上去，旧 u 会让恢复出来的内容被当成过期数据 —— 书被再次删除、
+  // 或批量撤销的状态被远端改回去。
+  // #restore-stamp-start
+  function stampRestored(entry, ts) {
+    if (!entry) return entry;
+    var now = Number(ts) || Date.now();
+    entry.u = Math.max(now, Number(entry.u) || 0);
+    return entry;
+  }
+  // #restore-stamp-end
   function bulkApply(kind) {
     var ids = Object.keys(bulkSel);
     if (!ids.length) {
@@ -6107,7 +6118,8 @@
           });
         });
         ids.forEach(function (id) {
-          if (!snapshot[id]) delete myMap[id];
+          if (!snapshot[id]) { delete myMap[id]; return; }
+          stampRestored(myMap[id]);
         });
         saveMine();
         render();
@@ -7927,7 +7939,7 @@
       toast('已移出我的阅读：' + (item.cn || item.n), {
         label: '撤销',
         fn: function () {
-          myMap[id] = prev;
+          myMap[id] = stampRestored(prev);
           clearDeleted(id);
           saveMine();
           render();
@@ -10008,6 +10020,7 @@
       fn: function () {
         ids.forEach(clearDeleted);
         myMap = snapshot;
+        ids.forEach(function (id) { if (myMap[id]) stampRestored(myMap[id]); });
         // 只补回被清空时丢掉的那些草稿，不覆盖这期间新写的（新写的更新更该留下）
         if (Object.keys(draftSnapshot).length) {
           var cur = loadDrafts();
@@ -10431,7 +10444,9 @@
       if (vol > (Number(l.vol) || 0)) bump('volMerged');
       var total = Number(totalOf(id)) || 0;
       var status = newer.s;
-      if (total > 0 && vol >= total) status = 'done';
+      // 只有「远端较新、且它报告读到满」才自动补成读完；本机较新的状态（例如
+      // 用户把已读完的书显式改回在读）不能被旧 vol 数值反推回 done。
+      if (total > 0 && vol >= total && newer === r) status = 'done';
       var joined = Math.min(Number(l.t) || Infinity, r.t || Infinity);
       var finished = status === 'done' ? (newer.f || l.f || r.f || 0) : 0;
       // 书评单独按 rvU 取新：避免只有状态变动的旧客户端把书评清空

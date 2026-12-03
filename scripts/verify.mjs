@@ -4704,9 +4704,14 @@ await acquireBrowserLock({ label: 'ln-verify' });
       const restored = JSON.parse(localStorage.getItem(MINE) || '{}');
       const delAfter = JSON.parse(localStorage.getItem(DEL) || '{}');
       out.restoredFields = ids.map((id, i) => {
-        const a = JSON.stringify(restored[id] || {});
-        const b = JSON.stringify(out.snapshot[i] || {});
-        return a === b;
+        const a = Object.assign({}, restored[id] || {});
+        const b = Object.assign({}, out.snapshot[i] || {});
+        // u 必须被刷新：撤销要在「现在」重新盖时间戳，否则云同步会把恢复出来的内容
+        // 当成旧数据（书被再次删除 / 状态被改回）。其余字段仍要求逐字段一致。
+        const freshU = (Number(a.u) || 0) >= (Number(b.u) || 0);
+        delete a.u;
+        delete b.u;
+        return freshU && JSON.stringify(a) === JSON.stringify(b);
       });
       out.tombstoneCleared = ids.every((id) => !delAfter[id]);
       // 退出批量模式，并把标签页与搜索恢复成后续用例期望的起点（tab=all、无关键词）
