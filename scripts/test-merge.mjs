@@ -66,10 +66,22 @@ const normalizeEntry = new Function(
   `${html.slice(entryStart, entryEnd)}\nreturn normalizeEntry;`,
 )(STATUS, FORMATS, hasOwn);
 
+// 墓碑合并：多标签页各删一本时，不能整表覆盖掉对方的墓碑。
+const dmStart = html.indexOf('// #del-merge-start');
+const dmEnd = html.indexOf('// #del-merge-end');
+if (dmStart < 0 || dmEnd < 0) {
+  console.error('未在 index.html 找到墓碑合并标记');
+  process.exit(1);
+}
 const mergeImportedEntry = new Function(
   'FORMATS',
   `${html.slice(imStart, imEnd)}\nreturn mergeImportedEntry;`,
 )(FORMATS);
+const mergeDeletedStores = new Function(
+  `${html.slice(dmStart, dmEnd)}
+return mergeDeletedStores;`,
+)();
+
 
 let passed = 0;
 let failed = 0;
@@ -422,6 +434,14 @@ test('原型链键不当作合法枚举', () => {
   assert(normalizeEntry({ s: 'constructor' }).s === 'done', 'status=constructor 应回退 done');
   assert(normalizeEntry({ s: 'done', fm: '__proto__' }).fm === '', 'fm=__proto__ 应回退空');
   assert(normalizeEntry({ s: 'done', fm: 'toString' }).fm === '', 'fm=toString 应回退空');
+});
+
+test('墓碑合并按 id 取较新时间戳，且能定向删除', () => {
+  const merged = mergeDeletedStores({ 1: 100 }, { 2: 200, 1: 300 });
+  assert(merged['1'] === 300 && merged['2'] === 200, JSON.stringify(merged));
+  const dropped = mergeDeletedStores({ 1: 100, 2: 200 }, { 2: 250 }, '2');
+  assert(dropped['1'] === 100 && !dropped['2'], JSON.stringify(dropped));
+  assert(Object.keys(mergeDeletedStores({ abc: 1, 3: 0 }, {})).length === 0, '非法/零时间戳应被忽略');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
