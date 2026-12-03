@@ -2,7 +2,7 @@
 // 用法：node scripts/enrich-volume-dates.mjs [--limit=8000] [--delay=900] [--concurrency=3]
 // 只读查询；详情缓存复用 data/build/bgm-subject/，可中断续跑（已查过的 ID 记在 checked 里）。
 import { mkdir, readFile } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -95,10 +95,9 @@ await mkdir(CACHE_DIR, { recursive: true });
 const volumes = parseArray(await readFile(VOLUME_FILE, 'utf8'), 'LN_VOLUMES');
 
 // 续跑：载入已有候选与已查询 ID
-let prev = { fills: {}, checked: [] };
-try {
-  prev = JSON.parse(await readFile(OUT_FILE, 'utf8'));
-} catch { /* 首次运行 */ }
+// 账本损坏不能静默当首次：否则下一轮落盘会把历史候选整体清零。
+// 文件不存在才算首次；解析失败会把坏文件另存并告警。
+const prev = (await readJsonLedger(OUT_FILE, { fills: {}, checked: [] })) || { fills: {}, checked: [] };
 const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
 const checked = new Set(Array.isArray(prev.checked) ? prev.checked : Object.keys(fills).map(String));
 
@@ -118,7 +117,11 @@ function flush() {
     stats,
     checked: [...checked],
     fills,
-  })}\n`, 'utf8')).catch(() => {});
+  })}\n`, 'utf8')).catch((err) => {
+    // 写失败不能静默：进度会丢，用户却看到脚本「正常结束」。
+    console.error(`[ledger] 写入 ${OUT_FILE} 失败：${err && err.message}`);
+    process.exitCode = 1;
+  });
   return flushChain;
 }
 

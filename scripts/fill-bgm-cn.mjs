@@ -5,7 +5,7 @@
 //   2) Bangumi 搜索：同一条目名（日文原名完全一致）的另一个条目若带 name_cn，则采纳。
 // 产物 data/cn-fills.json（由 clean-series 应用，只填空值），缓存可续跑。
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
 import { createHash } from 'node:crypto';
 import OpenCC from 'opencc-js';
 import path from 'node:path';
@@ -45,10 +45,7 @@ function isJpTitle(s) {
 const coreRaw = await readFile(CORE_FILE, 'utf8');
 const core = JSON.parse(coreRaw.match(/window\.LN_DATA\s*=\s*(\[[\s\S]*\]);?/)[1]);
 
-let prev = { fills: {}, checked: [] };
-try {
-  prev = JSON.parse(await readFile(OUT_FILE, 'utf8'));
-} catch { /* 首次运行 */ }
+const prev = (await readJsonLedger(OUT_FILE, { fills: {}, checked: [] })) || { fills: {}, checked: [] };
 const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
 const checked = new Set(Array.isArray(prev.checked) ? prev.checked.map(String) : Object.keys(fills).map(String));
 

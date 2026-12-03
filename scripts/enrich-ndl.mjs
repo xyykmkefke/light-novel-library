@@ -6,7 +6,7 @@
 //   1) 只有日文原名、没有 ISBN 的条目：标题检索，必须精确同名才采纳；
 //   2) 有 ISBN 但缺文库名：ISBN 反查，取 dcndl:seriesTitle。
 import { mkdir, readFile, access } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -141,13 +141,12 @@ const core = parseArray(await readFile(CORE_FILE, 'utf8'), 'LN_DATA');
 if (process.argv.includes('--mode=dates')) {
   const OUT = path.join(ROOT, 'data', 'ndl-date-fills.json');
   const PROGRESS = path.join(CACHE_DIR, '_checked-dates.json');
-  let prev = { fills: {}, checked: [] };
-  try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* 首次运行 */ }
+  const prev = (await readJsonLedger(OUT, { fills: {}, checked: [] })) || { fills: {}, checked: [] };
   const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
   const checked = new Set(Array.isArray(prev.checked) ? prev.checked.map(String) : Object.keys(fills));
   const persist = () => writeFileAtomic(OUT, `${JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked], fills })}\n`, 'utf8');
-  let dateChecked = new Set();
-  try { dateChecked = new Set(JSON.parse(await readFile(PROGRESS, 'utf8')).checked.map(String)); } catch { /* 首次 */ }
+  const progress = await readJsonLedger(PROGRESS, null);
+  const dateChecked = new Set(Array.isArray(progress && progress.checked) ? progress.checked.map(String) : []);
   const targets = core.filter((x) => {
     if (x.d || dateChecked.has(String(x.i))) return false;
     return true;
@@ -210,10 +209,10 @@ const noLine = core.filter((x) => {
 
 // 先补 ISBN（价值更高），再补文库名；两类合计按 LIMIT 截断
 const checked = new Set();
-try {
-  const prev = JSON.parse(await readFile(PROGRESS_FILE, 'utf8'));
-  if (Array.isArray(prev.checked)) prev.checked.forEach((id) => checked.add(String(id)));
-} catch { /* 首次运行 */ }
+const prevProgress = await readJsonLedger(PROGRESS_FILE, null);
+if (prevProgress && Array.isArray(prevProgress.checked)) {
+  prevProgress.checked.forEach((id) => checked.add(String(id)));
+}
 const persistChecked = () => writeFileAtomic(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
 const targets = [
   ...noIsbn.map((x) => ({ x, mode: 'title' })),
