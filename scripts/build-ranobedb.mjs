@@ -1,7 +1,8 @@
 // 生成 RanobeDB 扩展书目：≥2 卷、日文原名、与现有库去重
 // 用法：node scripts/build-ranobedb.mjs
 // 数据来源：https://ranobedb.org（ODbL），目录缓存在 data/build/ranobedb-catalog/
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import OpenCC from 'opencc-js';
 import { initials } from './build-pinyin.mjs';
@@ -89,8 +90,8 @@ async function loadCatalog() {
   if (!meta) {
     const first = await fetchJson(`${BASE}?limit=${LIMIT}&page=1`);
     meta = { count: first.count, totalPages: first.totalPages, fetched: 1 };
-    await writeFile(path.join(CACHE_DIR, 'page-0001.json'), JSON.stringify(first.series || []), 'utf8');
-    await writeFile(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
+    await writeFileAtomic(path.join(CACHE_DIR, 'page-0001.json'), JSON.stringify(first.series || []), 'utf8');
+    await writeFileAtomic(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
     await sleep(DELAY_MS);
     console.log(`RanobeDB 目录：${meta.count} 个系列，共 ${meta.totalPages} 页`);
   }
@@ -102,9 +103,9 @@ async function loadCatalog() {
       continue;
     } catch { /* 继续抓取 */ }
     const json = await fetchJson(`${BASE}?limit=${LIMIT}&page=${page}`);
-    await writeFile(file, JSON.stringify(json.series || []), 'utf8');
+    await writeFileAtomic(file, JSON.stringify(json.series || []), 'utf8');
     meta.fetched = page;
-    await writeFile(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
+    await writeFileAtomic(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
     if (page % 10 === 0) console.log(`RanobeDB 目录进度 ${page}/${meta.totalPages}`);
     await sleep(DELAY_MS);
   }
@@ -257,7 +258,7 @@ const content = '// 由 scripts/build-ranobedb.mjs 生成，请勿手动修改\n
   '// 数据来源：RanobeDB（https://ranobedb.org），ODbL 授权\n' +
   `window.LN_RN_META = ${JSON.stringify(meta)};\n` +
   `window.LN_RN = ${JSON.stringify(entries)};\n`;
-await writeFile(OUT_FILE, content, 'utf8');
+await writeFileAtomic(OUT_FILE, content, 'utf8');
 
 console.log(`RanobeDB 扩展书目：${entries.length} 个系列 / ${meta.volumes} 卷`);
 console.log(`中文名：${meta.cnMapped} 条（其中 RanobeDB 官方标题 ${meta.cnFromRanobedb} 条）；作者 ${meta.withAuthors} / 出版社与文库 ${meta.withPublishers}`);

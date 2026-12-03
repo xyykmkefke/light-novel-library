@@ -2,7 +2,8 @@
 // 用法：node scripts/enrich-bgm-persons.mjs [--limit=2000] [--delay=1000]
 // 只读查询，结果按 ID 缓存在 data/build/bgm-persons/，可中断续跑；直接写回 data/light-novels-extra.js。
 // 端点无鉴权、无分页，relation 为中文标签：插图 / 作者 / 出版社 / 书系。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
@@ -57,7 +58,7 @@ async function fetchPersons(id) {
       await sleep(attempt * 1500);
     }
   }
-  await writeFile(file, JSON.stringify(Array.isArray(data) ? data : []), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(Array.isArray(data) ? data : []), 'utf8');
   await sleep(DELAY);
   return Array.isArray(data) ? data : [];
 }
@@ -89,7 +90,7 @@ try {
   const prev = JSON.parse(await readFile(PROGRESS_FILE, 'utf8'));
   if (Array.isArray(prev.checked)) checked = new Set(prev.checked.map(String));
 } catch { /* 首次运行 */ }
-const persistChecked = () => writeFile(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
+const persistChecked = () => writeFileAtomic(PROGRESS_FILE, JSON.stringify({ updatedAt: new Date().toISOString(), checked: [...checked] }), 'utf8');
 
 const pending = core.filter((x) => {
   if (x.rn) return false; // 扩展书目另有专门的补全脚本
@@ -101,7 +102,7 @@ const targets = pending.sort((a, b) => (b.h || 0) - (a.h || 0)).slice(0, LIMIT);
 
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
 async function flush() {
-  await writeFile(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
+  await writeFileAtomic(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
 }
 
 console.log(`待补条目：${targets.length}（缺插图或作者）`);

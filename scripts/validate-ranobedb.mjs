@@ -1,7 +1,8 @@
 // 用 RanobeDB 系列数据只读校验卷数差异
 // 用法：node scripts/validate-ranobedb.mjs [--limit=120]
 // 输出 reports/ranobedb-validate-2026-11-23.md，不修改任何数据文件
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -38,7 +39,7 @@ async function searchSeries(title) {
     }
   }
   const series = Array.isArray(data?.series) ? data.series : [];
-  await writeFile(file, JSON.stringify({ title, series }), 'utf8');
+  await writeFileAtomic(file, JSON.stringify({ title, series }), 'utf8');
   await sleep(DELAY_MS);
   return { title, series };
 }
@@ -110,6 +111,6 @@ const lines = [
   '- 我们这边的卷数来自 Bangumi 系列关联，已包含单行本与番外篇。',
   '- 本报告只用于人工抽查，不回写数据。',
 ];
-await writeFile(REPORT, lines.join('\n'), 'utf8');
+await writeFileAtomic(REPORT, lines.join('\n'), 'utf8');
 console.log(`完成：匹配 ${matched}，一致 ${equal}，我们更多 ${oursMore}，RanobeDB 更多 ${rnMore}`);
 console.log(`报告：${REPORT}`);

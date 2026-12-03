@@ -1,6 +1,7 @@
 // 审计重复系列与拆分卷：只读分析，输出 reports/edition-audit-2026-11-23.md
 // 用法：node scripts/audit-editions.mjs
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -95,7 +96,7 @@ const lines = [
   '4. 本次只读审计，未修改数据。',
 ];
 await mkdir(path.dirname(REPORT), { recursive: true });
-await writeFile(REPORT, lines.join('\n'), 'utf8');
+await writeFileAtomic(REPORT, lines.join('\n'), 'utf8');
 console.log(`重复系列：${duplicates.length} 组 / ${duplicates.reduce((n, g) => n + g.list.length, 0)} 条`);
 console.log(`拆分卷系列：${splits.length} 个`);
 console.log(`报告：${REPORT}`);

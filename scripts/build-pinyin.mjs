@@ -1,6 +1,7 @@
 // 为轻小说数据补充拼音首字母字段 py，便于按首字母搜索。
 // 用法：node scripts/build-pinyin.mjs
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinyin } from 'pinyin-pro';
@@ -69,7 +70,7 @@ export async function addPinyin() {
   const content = '// 由 scripts/fetch-books.mjs 生成，请勿手动修改\n' +
     `window.LN_META = ${JSON.stringify(meta)};\n` +
     `window.LN_DATA = ${JSON.stringify(all)};\n`;
-  await writeFile(FULL_FILE, content, 'utf8');
+  await writeFileAtomic(FULL_FILE, content, 'utf8');
   return { total: all.length, changed };
 }
 

@@ -7,7 +7,8 @@
 //
 // 只读 RanobeDB 数据，不修改 data/light-novels-rn.js；映射产物默认落在
 // data/build/ranobedb-cn-pilot/merged.json，确认质量后再用 --out 写正式文件。
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { writeFileAtomic } from './lib/fs-atomic.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 
@@ -235,7 +236,7 @@ async function searchSubject(title) {
       : [],
   }));
   const record = { title, fetchedAt: new Date().toISOString(), total: Number(payload && payload.total) || 0, candidates };
-  await writeFile(file, JSON.stringify(record), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(record), 'utf8');
   return record;
 }
 
@@ -275,7 +276,7 @@ async function runShard() {
       record = await searchSubject(String(entry.n).trim());
     } catch (err) {
       console.log(`  ! ${entry.n}：${err.message}`);
-      await writeFile(outFile, JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 1), 'utf8');
+      await writeFileAtomic(outFile, JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 1), 'utf8');
       throw err;
     }
     let hit = pickMatch(entry, record.candidates);
@@ -297,14 +298,14 @@ async function runShard() {
       console.log(`  ${done}/${targets.length} 已查，命中 ${state.matched}`);
     }
     if (done % 25 === 0 || done === targets.length) {
-      await writeFile(outFile, JSON.stringify(state, null, 1), 'utf8');
+      await writeFileAtomic(outFile, JSON.stringify(state, null, 1), 'utf8');
     }
   }
   state.done = true;
   state.updatedAt = new Date().toISOString();
   state.checked = Object.keys(state.results).length;
   state.matched = Object.values(state.results).filter(Boolean).length;
-  await writeFile(outFile, JSON.stringify(state, null, 1), 'utf8');
+  await writeFileAtomic(outFile, JSON.stringify(state, null, 1), 'utf8');
   console.log(`分片 ${SHARD} 完成：检查 ${state.checked} 条，命中 ${state.matched} 条`);
 }
 
@@ -388,8 +389,8 @@ async function mergeShards() {
   };
   const outPath = path.resolve(ROOT, arg('out', path.join('data', 'build', 'ranobedb-cn-pilot', 'merged.json')));
   await mkdir(path.dirname(outPath), { recursive: true });
-  await writeFile(outPath, `${JSON.stringify(out, null, 1)}\n`, 'utf8');
-  await writeFile(path.join(WORK_DIR, 'merged-details.json'), `${JSON.stringify(details, null, 1)}\n`, 'utf8');
+  await writeFileAtomic(outPath, `${JSON.stringify(out, null, 1)}\n`, 'utf8');
+  await writeFileAtomic(path.join(WORK_DIR, 'merged-details.json'), `${JSON.stringify(details, null, 1)}\n`, 'utf8');
 
   console.log(`合并完成：检查 ${checked} 条，命中 ${out.matched} 条（${((out.matched / Math.max(1, checked)) * 100).toFixed(1)}%）`);
   console.log(`  完全同名 ${stats.exact} / 包含 ${stats.contain} / 近似 ${stats.near}；漫画版 ${stats.manga}；重复 bgm ${stats.dupBgm}${stats.blocked ? `；人工剔除 ${stats.blocked}` : ''}`);
