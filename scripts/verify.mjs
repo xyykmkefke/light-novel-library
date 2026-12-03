@@ -62,7 +62,7 @@ function findBrowser() {
 // 测试钩子：模拟分片慢网与失败，用于验证加载期文案与重试
 // （extra / ch 的失败三态由 scripts/check-shard-failure.mjs 单独测：它们在 SW 预缓存里，
 //   verify 跑到这里 SW 已接管，缓存优先会绕过服务端故障）
-const fault = { restDelay: 0, restFail: 0 };
+const fault = { restDelay: 0, restFail: 0, restRequests: 0 };
 
 function startServer() {
   const server = http.createServer(async (req, res) => {
@@ -73,6 +73,7 @@ function startServer() {
       const rel = path.relative(ROOT, file);
       if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('forbidden');
       if (pathname.includes('light-novels-rest.js')) {
+        fault.restRequests += 1;
         if (fault.restFail > 0) {
           fault.restFail -= 1;
           res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
@@ -5265,6 +5266,22 @@ await acquireBrowserLock({ label: 'ln-verify' });
       check('全库加载失败时区分「失败」且提供重试入口',
         failState.hidden === false && failState.text.includes('加载失败') && failState.retry === true,
         JSON.stringify(failState.text.slice(0, 40)));
+
+      // 场景 2b：失败后停留在统计页，不得反复重拉分片
+      //
+      // loadRest 是唯一没有「失败且非 force 就直接返回」守卫的分片加载器：
+      // renderStatsPage() 每次都无条件 loadRest()，而 ln-rest-failed 监听器又会重绘
+      // 统计页 —— 失败 → 重绘 → 再请求，形成无界重试循环，网络恢复前一直发请求。
+      // 用服务端请求计数判定：正常最多容许 1 次（空闲补拉），缺陷态会是几十上百次。
+      const restReqBefore = fault.restRequests;
+      await click('.tab[data-tab="stats"]');
+      await sleep(1200);
+      const restReqAfter = fault.restRequests;
+      check('全库加载失败后打开统计页不反复重试分片',
+        restReqAfter - restReqBefore <= 1,
+        `统计页停留 1.2s 新增 ${restReqAfter - restReqBefore} 次请求`);
+      await click('.tab[data-tab="all"]');
+      await sleep(300);
 
       // 网络恢复后点重试，应补齐全库并出结果
       fault.restFail = 0;
