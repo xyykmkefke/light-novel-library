@@ -3887,6 +3887,13 @@
   var FORMAT_ORDER = ['paper', 'ebook', 'web', 'audio'];
   var KIND_LABEL = { manga: '漫画', artbook: '画集', guide: '指南' };
 
+  // 枚举表都是普通对象字面量：直接 STATUS[key] 取值时，__proto__ / constructor /
+  // toString 这些继承来的键也会是真值，于是被当成合法状态写进记录（徽章渲染
+  // [object Object]、状态筛选失配），还可能被 savePrefs 持久化。一律先 hasOwn。
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
   // 题材分类：与 scripts/genres.mjs 的 id/label 保持一致，构建期把 tag 归一后写入 tg 字段
   var GENRES = [
     { id: 'sci', label: '科幻' },
@@ -3927,6 +3934,10 @@
           ? window.OpenCC.Converter({ from: 'tw', to: 'cn' })
           : null;
       } catch (e) { T2CN = null; }
+      // 归一化结果依赖 T2CN 是否就绪，而缓存键里只有「id+字段+原文」：
+      // 就绪前输入过的繁体查询会把未转换的结果留在缓存里，同一查询可能从
+      // 有结果变成 0 条，直到某个索引包加载顺带清一次。这里主动清掉。
+      normCache.clear();
       // 繁体转换就绪后重跑一次当前搜索，避免用户刚输入的繁体查询停在空结果上
       if (T2CN && state.q.trim()) render();
     };
@@ -4350,7 +4361,7 @@
   function normalizeEntry(v) {
     if (v == null) return null;
     if (typeof v === 'object') {
-      var status = STATUS[v.s] ? v.s : 'done';
+      var status = hasOwn(STATUS, v.s) ? v.s : 'done';
       return {
         s: status,
         t: Number(v.t) || Date.now(),
@@ -4361,7 +4372,7 @@
         rv: String(v.rv || '').slice(0, 140),
         nt: String(v.nt || '').slice(0, 1000),
         rvU: Math.max(0, Math.round(Number(v.rvU) || 0)),
-        fm: FORMATS[v.fm] ? v.fm : '',
+        fm: hasOwn(FORMATS, v.fm) ? v.fm : '',
         ow: v.ow ? 1 : 0,
         // 格式 / 藏书的标记时间必须保留：云同步按 mu 决定「谁更新」，
         // 读回时丢掉就等于每次刷新后标记时间归零，别的设备一次旧推送
@@ -4812,7 +4823,7 @@
     var y = parseInt(map.y, 10);
     if (map.y === 'all') state.year = 'all';
     else if (y >= YEAR_START && y <= YEAR_END) state.year = String(y);
-    if (map.kd === 'all' || map.kd === 'novel' || KIND_LABEL[map.kd]) state.kind = map.kd;
+    if (map.kd === 'all' || map.kd === 'novel' || hasOwn(KIND_LABEL, map.kd)) state.kind = map.kd;
     if (map.hc === '1' || map.hc === '0') state.hideChildren = map.hc === '1';
     if (map.gn === '1' || map.gn === '0' || typeof map.gn === 'boolean') {
       state.includeNovel = map.gn === '1' || map.gn === true;
@@ -5808,7 +5819,7 @@
             ' alt="" onload="this.parentElement.classList.add(\'loaded\')" onerror="this.style.display=\'none\';this.parentElement.classList.add(\'noimg\')">' : '') +
           '<span class="ph">' + escapeHtml(initial) + '</span>' +
           (score ? '<span class="badge score">' + score + '</span>' : '<span class="badge score none">暂无</span>') +
-          (x.kind && KIND_LABEL[x.kind] ? '<span class="badge plat">' + escapeHtml(KIND_LABEL[x.kind]) + '</span>' : '') +
+          (x.kind && hasOwn(KIND_LABEL, x.kind) ? '<span class="badge plat">' + escapeHtml(KIND_LABEL[x.kind]) + '</span>' : '') +
           (entry
             ? '<span class="badge status s-' + escapeHtml(entry.s || 'done') + '">' + escapeHtml(STATUS[entry.s] || '读完') + '</span>'
             : '') +
@@ -7258,7 +7269,7 @@
     if (item.jd) pairs.push(['日文版', item.jd]);
     if (item.al && item.al.length) pairs.push(['别名', item.al.join(' / ')]);
     if (item.gn) pairs.push(['收录', '一般小说（Bangumi「小说」标签）']);
-    if (item.kind && KIND_LABEL[item.kind]) pairs.push(['类型', KIND_LABEL[item.kind]]);
+    if (item.kind && hasOwn(KIND_LABEL, item.kind)) pairs.push(['类型', KIND_LABEL[item.kind]]);
     // 收藏后补充加入时间与读完时间
     if (collected && myMap[id].t) {
       pairs.push(['加入', fmtDate(myMap[id].t)]);
@@ -7854,7 +7865,7 @@
 
   function setStatus(id, status) {
     var item = byId.get(id);
-    if (!item || !myMap[id] || !STATUS[status]) return;
+    if (!item || !myMap[id] || !hasOwn(STATUS, status)) return;
     myMap[id].s = status;
     myMap[id].u = Date.now();
     if (status === 'done') {
@@ -9047,7 +9058,7 @@
     var stamp = Date.now();
     if (fmtBtn) {
       var fmt = fmtBtn.getAttribute('data-fmt');
-      entry.fm = FORMATS[fmt] ? fmt : '';
+      entry.fm = hasOwn(FORMATS, fmt) ? fmt : '';
     }
     if (ownBtn) entry.ow = entry.ow ? 0 : 1;
     entry.mu = stamp;
@@ -9843,6 +9854,30 @@
       (degraded ? '（字段包未加载，个别列可能为空）' : ''));
   }
 
+  // 导入 JSON 合并到已有条目：保留本地状态与加入时间，进度取较大值，书评只在本地为空时补入。
+  // 写入书评类字段时必须同步抬高 rvU —— 导入后 2.5s 会自动云同步，mergeRemoteState
+  // 按 rvU 判「谁更新」；不抬就会把刚导入的书评判成旧值，被远端空书评覆盖回去。
+  // #import-merge-start
+  function mergeImportedEntry(cur, entry) {
+    var inRating = Math.max(0, Math.min(10, Math.round(Number(entry.rating) || 0)));
+    var wroteReview = false;
+    if (inRating && !cur.r) { cur.r = inRating; wroteReview = true; }
+    if (entry.review && !cur.rv) { cur.rv = String(entry.review).slice(0, 140); wroteReview = true; }
+    if (entry.note && !cur.nt) { cur.nt = String(entry.note).slice(0, 1000); wroteReview = true; }
+    if (wroteReview) {
+      var inRvU = Math.max(0, Math.round(Number(entry.reviewUpdatedAt) || Number(entry.updatedAt) || 0));
+      cur.rvU = Math.max(Number(cur.rvU) || 0, inRvU);
+    }
+    // 格式与藏书按标记时间取新：旧备份不带 formatUpdatedAt 时保留本地标记
+    var inMu = Math.max(0, Math.round(Number(entry.formatUpdatedAt) || 0));
+    if (inMu > (Number(cur.mu) || 0)) {
+      cur.fm = hasOwn(FORMATS, entry.format) ? entry.format : '';
+      cur.ow = entry.owned ? 1 : 0;
+      cur.mu = inMu;
+    }
+    return wroteReview;
+  }
+  // #import-merge-end
   $('importBtn').addEventListener('click', function () {
     loadRest();
     $('fileInput').click();
@@ -9870,7 +9905,7 @@
           var rnId = /^\d+$/.test(id) && Number(id) >= 800000000 && Number(id) < 810000000;
           if (!byId.has(id) && !rnId) { skipped += 1; return; }
           if (rnId && !byId.has(id)) needRn = true;
-          var status = isObj && STATUS[entry.status] ? entry.status : 'done';
+          var status = isObj && hasOwn(STATUS, entry.status) ? entry.status : 'done';
           var vol = Math.max(0, Math.round(Number(isObj && (entry.vol != null ? entry.vol : entry.ep)) || 0));
           var finished = isObj && Number(entry.finishedAt) || 0;
           var cur = myMap[id];
@@ -9885,7 +9920,7 @@
               rv: String((isObj && entry.review) || '').slice(0, 140),
               nt: String((isObj && entry.note) || '').slice(0, 1000),
               rvU: Math.max(0, Math.round(Number(isObj && entry.reviewUpdatedAt) || 0)),
-              fm: isObj && FORMATS[entry.format] ? entry.format : '',
+              fm: isObj && hasOwn(FORMATS, entry.format) ? entry.format : '',
               ow: isObj && entry.owned ? 1 : 0,
               mu: Math.max(0, Math.round(Number(isObj && entry.formatUpdatedAt) || 0))
             };
@@ -9895,19 +9930,7 @@
           }
           // 已有条目保留本地状态与加入时间，进度取较大值；书评只在本地为空时补入
           cur.vol = Math.max(Number(cur.vol) || 0, vol);
-          if (isObj) {
-            var inRating = Math.max(0, Math.min(10, Math.round(Number(entry.rating) || 0)));
-            if (inRating && !cur.r) cur.r = inRating;
-            if (entry.review && !cur.rv) cur.rv = String(entry.review).slice(0, 140);
-            if (entry.note && !cur.nt) cur.nt = String(entry.note).slice(0, 1000);
-            // 格式与藏书按标记时间取新：旧备份不带 formatUpdatedAt 时保留本地标记
-            var inMu = Math.max(0, Math.round(Number(entry.formatUpdatedAt) || 0));
-            if (inMu > (Number(cur.mu) || 0)) {
-              cur.fm = FORMATS[entry.format] ? entry.format : '';
-              cur.ow = entry.owned ? 1 : 0;
-              cur.mu = inMu;
-            }
-          }
+          if (isObj) mergeImportedEntry(cur, entry);
           merged += 1;
         });
         // 本地纠错单独一节：按条目更新时间合并，旧备份没有该节时不影响收藏
@@ -10338,7 +10361,7 @@
       // 远端旧条目可能还不在当前数据里；必须保留并原样回写，否则会丢数据
       if (!/^\d+$/.test(id)) return;
       var r = {
-        s: STATUS[it.status] ? it.status : 'done',
+        s: hasOwn(STATUS, it.status) ? it.status : 'done',
         t: Number(it.addedAt) || 0,
         vol: Math.max(0, Math.round(Number(it.vol != null ? it.vol : it.ep) || 0)),
         u: Number(it.updatedAt) || Number(it.addedAt) || 0,
