@@ -6013,7 +6013,10 @@
         myMap[id].s = kind;
         myMap[id].u = nowTs;
         if (kind === 'done') {
-          myMap[id].f = nowTs;
+          // 与 setStatus / 长按菜单同一口径：完成时间只在第一次落盘。
+          // 旧实现每次都写 nowTs，已读完的书再被批量点一次就从往年搬到今年，
+          // 年度目标、历年读完与月度热力一起偏。
+          if (!myMap[id].f) myMap[id].f = nowTs;
           var total = Number((byId.get(id) || {}).v) || 0;
           if (total > 0) myMap[id].vol = total;
         } else {
