@@ -29,6 +29,21 @@ const { mergeMetaState, sanitizeMeta } = new Function(
   `${metaSource}\nreturn { mergeMetaState, sanitizeMeta };`,
 )();
 
+// 本地记录的读回归一化：格式/藏书的标记时间（mu）是同步冲突判据，
+// 读回时丢掉会让标记时间每次刷新归零，必须单独守。
+const entryStart = html.indexOf('// #entry-core-start');
+const entryEnd = html.indexOf('// #entry-core-end');
+if (entryStart < 0 || entryEnd < 0) {
+  console.error('未在 index.html 找到阅读记录归一化标记');
+  process.exit(1);
+}
+const FORMATS = { paper: '纸质', ebook: '电子', web: 'Web', audio: '有声' };
+const normalizeEntry = new Function(
+  'STATUS',
+  'FORMATS',
+  `${html.slice(entryStart, entryEnd)}\nreturn normalizeEntry;`,
+)(STATUS, FORMATS);
+
 let passed = 0;
 let failed = 0;
 function test(name, fn) {
@@ -332,6 +347,16 @@ test('远端显式取消藏书与格式会同步', () => {
   assert(map['1'].fm === '', `fm=${map['1'].fm}`);
   assert(map['1'].ow === 0, `ow=${map['1'].ow}`);
   assert(map['1'].mu === 600, `mu=${map['1'].mu}`);
+});
+
+test('读回本地记录保留格式/藏书标记时间', () => {
+  const entry = normalizeEntry({ s: 'done', t: 100, u: 200, fm: 'ebook', ow: 1, mu: 1700000000000 });
+  assert(entry.mu === 1700000000000, `mu=${entry.mu}`);
+  assert(entry.fm === 'ebook' && entry.ow === 1, `fm=${entry.fm} ow=${entry.ow}`);
+  // 缺字段 / 坏值回落 0，不产生 NaN
+  assert(normalizeEntry({ s: 'done', mu: 'abc' }).mu === 0, '非法 mu 应为 0');
+  assert(normalizeEntry({ s: 'done', mu: -5 }).mu === 0, '负数 mu 应为 0');
+  assert(normalizeEntry({ s: 'done' }).mu === 0, '缺 mu 应为 0');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
