@@ -77,6 +77,19 @@ const mergeImportedEntry = new Function(
   'FORMATS',
   `${html.slice(imStart, imEnd)}\nreturn mergeImportedEntry;`,
 )(FORMATS);
+
+// 撤销恢复必须重新盖 u（否则同步会把恢复内容判旧）。
+const rsStart = html.indexOf('// #restore-stamp-start');
+const rsEnd = html.indexOf('// #restore-stamp-end');
+if (rsStart < 0 || rsEnd < 0) {
+  console.error('未在 index.html 找到撤销盖戳标记');
+  process.exit(1);
+}
+const stampRestored = new Function(
+  `${html.slice(rsStart, rsEnd)}
+return stampRestored;`,
+)();
+
 const mergeDeletedStores = new Function(
   `${html.slice(dmStart, dmEnd)}
 return mergeDeletedStores;`,
@@ -442,6 +455,26 @@ test('墓碑合并按 id 取较新时间戳，且能定向删除', () => {
   const dropped = mergeDeletedStores({ 1: 100, 2: 200 }, { 2: 250 }, '2');
   assert(dropped['1'] === 100 && !dropped['2'], JSON.stringify(dropped));
   assert(Object.keys(mergeDeletedStores({ abc: 1, 3: 0 }, {})).length === 0, '非法/零时间戳应被忽略');
+});
+
+test('撤销恢复把 u 重新盖到当前时刻', () => {
+  const old = { u: 100, s: 'done' };
+  const stamped = stampRestored(old, 500);
+  assert(stamped === old, '应原地修改并返回同一对象');
+  assert(stamped.u === 500, 'u 应更新为 500，实际 ' + stamped.u);
+  assert(stampRestored({ u: 900 }, 500).u === 900, '不得把 u 往回拨');
+  assert(stampRestored(null, 500) === null, 'null 应安全返回');
+});
+
+test('本机较新的「在读」不被旧 vol 反推回读完', () => {
+  // 10 卷书：本地已显式改回在读（u=500），远端是更早的读完记录
+  const map = { 1: { s: 'doing', t: 100, vol: 10, u: 500, f: 0, r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0 } };
+  mergeRemoteState(map, {}, { items: [{ id: 1, status: 'done', addedAt: 100, vol: 10, updatedAt: 300 }] }, totalOf);
+  assert(map['1'].s === 'doing', '本机较新的在读不应被改回 done，实际 ' + map['1'].s);
+  // 反向：远端较新且读到满，仍应自动补成读完
+  const map2 = { 1: { s: 'doing', t: 100, vol: 1, u: 200, f: 0, r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0 } };
+  mergeRemoteState(map2, {}, { items: [{ id: 1, status: 'doing', addedAt: 100, vol: 10, updatedAt: 300 }] }, totalOf);
+  assert(map2['1'].s === 'done', '远端较新且读满应补成 done，实际 ' + map2['1'].s);
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
