@@ -132,6 +132,42 @@ compareIndex('全拼', pyf, pyFullIds);
 compareIndex('罗马字', rpy, rpyIds);
 compareIndex('作者', auPack, auIds);
 
+// 索引值也要与核心同源。只比 ID 集合时，改了核心字段却漏跑 split-shards 仍然全绿：
+// 线上继续用旧索引，表现为「改了书名/拼音，搜新名字 0 条」，而门禁一句话都不说。
+const pyFullExpected = new Map();
+const rpyExpected = new Map();
+data.forEach((x) => {
+  const parts = String(x.py || '').split('|');
+  if (parts[1]) pyFullExpected.set(String(x.i), parts[1]);
+  if (x.rpy) rpyExpected.set(String(x.i), x.rpy);
+});
+const auExpected = new Map();
+data.forEach((x) => {
+  const fields = extra[String(x.i)] || {};
+  const au = String(fields.au || '').trim();
+  const il = String(fields.il || '').trim();
+  if (au || il) auExpected.set(String(x.i), il ? [au, il] : [au]);
+});
+function compareIndexValues(label, pack, expected) {
+  if (!pack) return;
+  let bad = 0;
+  const sample = [];
+  expected.forEach((want, id) => {
+    const got = pack[id];
+    if (got == null) return; // 缺条目已由 compareIndex 报
+    const same = Array.isArray(want)
+      ? Array.isArray(got) && got.length === want.length && want.every((v, i) => got[i] === v)
+      : got === want;
+    if (same) return;
+    bad += 1;
+    if (sample.length < 3) sample.push(id);
+  });
+  if (bad) issues.index.push(`${label}索引与核心值不一致 ${bad} 条（${sample.join('/')}），是否漏跑 split-shards`);
+}
+compareIndexValues('全拼', pyf, pyFullExpected);
+compareIndexValues('罗马字', rpy, rpyExpected);
+compareIndexValues('作者', auPack, auExpected);
+
 // 运行时包体积预算：按当前体积 +20% 设定，防止拆分架构被悄悄合并或数据无感膨胀
 const SIZE_BUDGET_KB = {
   lite: 640, rest: 910, ch: 125, extra: 840, volumes: 1900, rn: 3700, au: 255, pyf: 215, rpy: 135,
@@ -348,6 +384,26 @@ if (!rnMetaMatch || !rnDataMatch) {
   if (rnMeta.source !== 'RanobeDB' || rnMeta.license !== 'ODbL') issues.rn.push('来源或授权标记缺失');
 }
 
+// 轻量/剩余核心的字段值也必须与完整核心同源。原来只比 ID 集合与 c/gn/ver 标志：
+// 改了标题 / 拼音 / 封面却漏跑 split-shards 时，线上继续发旧内容，check-data 全绿。
+// 期望值按 split-shards 的拆分规则从完整核心重建（去掉 ch / rpy，py 只留首字母）。
+const stripForShard = (x) => {
+  const { ch, py, rpy, ...rest } = x;
+  const initial = String(py || '').split('|')[0] || '';
+  return initial ? { ...rest, py: initial } : rest;
+};
+const shardExpected = new Map(data.map((x) => [String(x.i), stripForShard(x)]));
+const deepEqual = (a, b) => {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (typeof a !== 'object') return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
+};
+
 if (!liteDataMatch || !restDataMatch) {
   issues.splitcore.push('未找到轻量核心或剩余核心');
 } else {
@@ -367,6 +423,17 @@ if (!liteDataMatch || !restDataMatch) {
   restData.forEach((x) => {
     if (!x.c && !x.gn && !x.ver) issues.splitcore.push(`${x.i}:剩余核心不应包含默认可见条目`);
   });
+  let shardBad = 0;
+  const shardSample = [];
+  [...liteData, ...restData].forEach((x) => {
+    const want = shardExpected.get(String(x.i));
+    if (!want || deepEqual(x, want)) return;
+    shardBad += 1;
+    if (shardSample.length < 3) shardSample.push(String(x.i));
+  });
+  if (shardBad) {
+    issues.splitcore.push(`轻量/剩余核心有 ${shardBad} 条字段值与完整核心不一致（${shardSample.join('/')}），是否漏跑 split-shards`);
+  }
 }
 
 Object.keys(extra).forEach((id) => {
