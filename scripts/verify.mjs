@@ -5,9 +5,8 @@
 import http from 'node:http';
 import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe, killBrowserTree } from './lib/browser.mjs';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -156,45 +155,8 @@ function check(name, ok, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  → ' + detail : ''}`);
 }
 
-// 杀掉本次验收启动的整个浏览器进程树。
-//
-// 为什么不能只 taskkill /PID child.pid /T：
-//   Edge 首次用一个新的 --user-data-dir 启动时，spawn 出来的进程可能只是个
-//   launcher，它把真正的 browser 进程拉起后自己就退了。child.pid 一旦失效，
-//   `/T` 无从展开子树，于是一个子进程都杀不到 —— 但 taskkill 仍返回 0（或只报
-//   「没有找到该进程」），从外部看像是「已经处理过了」。
-//   实测 2026-11-27：跑完一轮后残留 11 个 msedge.exe 仍引用着临时 profile，
-//   rm 报 EBUSY；而日志里没有任何清理失败提示，因为 rm 那步在等待后确实重试了，
-//   只是目录一直被占着。
-//
-// 兜底做法：按「命令行里含本轮的 profile 路径」精确匹配进程。
-// 这条判据不依赖父子关系，也不依赖 pid 是否还活着，能覆盖 launcher 模式。
-// 用 PowerShell 而不是 wmic：新版 Windows 已移除 wmic。
-function killBrowserTree(child, profileDir) {
-  if (process.platform !== 'win32') {
-    try { child?.kill(); } catch {}
-    return;
-  }
-  // 先按 pid 试一次（正常情况够用，也最快）
-  if (child && child.pid) {
-    try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {}
-  }
-  // 再按 profile 路径兜底：清掉所有还在引用该目录的浏览器进程
-  //
-  // 匹配用目录「名」而不是完整路径：profileDir 名为 `ln-verify-profile-<pid>-<时间戳>`，
-  // 本身唯一，且不含反斜杠。早先想拼完整路径，却在 JS 里把 `\` 替换成 `\\`，
-  // 而 PowerShell 的 -like 中 `\` 是字面量、不需要转义 —— 结果是永远匹配不到，
-  // 兜底静默失效（连报错都没有，因为 spawnSync 的 stdio 是 ignore）。
-  const tag = path.basename(profileDir);
-  const ps = [
-    'Get-CimInstance Win32_Process -Filter "Name=\'msedge.exe\'"',
-    `| Where-Object { $_.CommandLine -like '*${tag}*' }`,
-    '| ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }',
-  ].join(' ');
-  try {
-    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'ignore' });
-  } catch {}
-}
+// 浏览器进程树的清理逻辑已收进 scripts/lib/browser.mjs（killBrowserTree）：
+// 扫描/测量脚本的 Ctrl-C 信号路径也要用它，留在各处又会漂移。
 
 async function main() {
   const browser = findBrowser();
