@@ -9978,6 +9978,10 @@
   // ---- 云同步：GitHub Gist（Token 仅保存在本机） ----
   var syncCfg = {};
   var syncBusy = false;
+  // 手动保存配置 / 断开同步时 +1。飞行中的旧请求拿着旧 cfg，回调里一旦发现
+  // epoch 变了就不能再 saveSyncCfg —— 旧实现会把断掉的 Token/Gist ID 写回，
+  // 断开了却又「复活」。
+  var syncEpoch = 0;
   var syncQueued = false;
   var syncTimer = null;
   var syncRetryTimer = null;
@@ -10223,7 +10227,7 @@
     });
   }
 
-  function gistPull(cfg) {
+  function gistPull(cfg, epoch) {
     if (!cfg.gistId) return Promise.resolve(null);
     return gistRequest(cfg, 'GET', '/gists/' + encodeURIComponent(cfg.gistId)).then(function (g) {
       var file = g.files && g.files[GIST_FILE];
@@ -10241,14 +10245,14 @@
       // Gist 被删掉时重新创建，不阻断同步
       if (err && err.code === 404) {
         cfg.gistId = '';
-        saveSyncCfg(cfg);
+        if (epoch === syncEpoch) saveSyncCfg(cfg);
         return null;
       }
       throw err;
     });
   }
 
-  function gistPush(cfg, payload) {
+  function gistPush(cfg, payload, epoch) {
     var body = {
       description: '轻小说库 · 我的阅读（私有同步）',
       files: {}
@@ -10269,7 +10273,7 @@
     }
     return req.then(function (g) {
       cfg.gistId = g.id;
-      saveSyncCfg(cfg);
+      if (epoch === syncEpoch) saveSyncCfg(cfg);
       return g;
     });
   }
@@ -10438,6 +10442,7 @@
 
   function syncNow(silent) {
     var cfg = loadSyncCfg();
+    var epoch = syncEpoch;
     syncCfg = cfg;
     if (!cfg.token) {
       if (!silent) {
@@ -10455,7 +10460,7 @@
     }
     syncBusy = true;
     setSyncStatus('同步中…', '');
-    return gistPull(cfg).then(function (remote) {
+    return gistPull(cfg, epoch).then(function (remote) {
       var stats = {};
       var changed = mergeRemote(remote, stats);
       if (changed) {
@@ -10464,10 +10469,12 @@
         ensureRestForMine().then(render);
         ensureRnForMine().then(render);
       }
-      return gistPush(cfg, buildPayload()).then(function () {
+      return gistPush(cfg, buildPayload(), epoch).then(function () {
         return { remote: remote, changed: changed, stats: stats };
       });
     }).then(function (result) {
+      // 飞行期间断开 / 换了配置：旧 cfg 不得再落盘，也不再报「已同步」。
+      if (epoch !== syncEpoch) return false;
       clearSyncRetry();
       cfg.lastSync = Date.now();
       saveSyncCfg(cfg);
@@ -10493,12 +10500,18 @@
     }).catch(function (err) {
       var msg = err && err.message ? err.message : '同步失败';
       saveSyncLog({ t: Date.now(), ok: false, error: msg });
-      setSyncStatus(msg, 'err');
-      if (!silent) toast('同步失败：' + msg);
-      scheduleSyncRetry(err);
+      // 已断开 / 已换配置：只留故障日志，不改当前状态、也不排重试。
+      if (epoch === syncEpoch) {
+        setSyncStatus(msg, 'err');
+        if (!silent) toast('同步失败：' + msg);
+        scheduleSyncRetry(err);
+      }
       return false;
     }).then(function (ok) {
       syncBusy = false;
+      // 飞行期间断开/换配置：本轮结果已作废，但摘要还停在「同步中」，要按
+      // 当前存储重算一次（断开后显示未配置，换配置后显示已配置）。
+      if (epoch !== syncEpoch) renderSyncSummary();
       if (syncQueued) {
         syncQueued = false;
         return syncNow(true);
@@ -10535,11 +10548,13 @@
       setSyncStatus('令牌没能保存到本机（存储已满或被禁用），本次未同步。请先导出备份、清理空间后重试', 'err');
       return;
     }
+    syncEpoch += 1;
     syncNow(false);
   });
   $('syncDisconnectBtn').addEventListener('click', function () {
     if (!confirm('断开云同步？已保存的 Gist 不会被删除。')) return;
     clearSyncRetry();
+    syncEpoch += 1;
     try { localStorage.removeItem(GIST_KEY); } catch (e) { /* 忽略 */ }
     syncCfg = {};
     $('gistToken').value = '';
