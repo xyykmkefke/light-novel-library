@@ -2,7 +2,7 @@
 // 用法：node scripts/build-ranobedb.mjs
 // 数据来源：https://ranobedb.org（ODbL），目录缓存在 data/build/ranobedb-catalog/
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { writeFileAtomic, writeFileAtomicStable } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import OpenCC from 'opencc-js';
 import { initials } from './build-pinyin.mjs';
@@ -192,7 +192,9 @@ for (const s of catalog) {
 }
 
 picked.sort((a, b) => (Number(b.c_start_date) || 0) - (Number(a.c_start_date) || 0) ||
-  (Number(b.c_num_books) || 0) - (Number(a.c_num_books) || 0));
+  (Number(b.c_num_books) || 0) - (Number(a.c_num_books) || 0) ||
+  // 同日期同册数时按 id 兜底，避免顺序取决于分页缓存的拼接次序（不可复现）。
+  (Number(a.id) || 0) - (Number(b.id) || 0));
 
 const entries = picked.map((s) => {
   const filename = s.book && s.book.image && s.book.image.filename;
@@ -258,7 +260,7 @@ const content = '// 由 scripts/build-ranobedb.mjs 生成，请勿手动修改\n
   '// 数据来源：RanobeDB（https://ranobedb.org），ODbL 授权\n' +
   `window.LN_RN_META = ${JSON.stringify(meta)};\n` +
   `window.LN_RN = ${JSON.stringify(entries)};\n`;
-await writeFileAtomic(OUT_FILE, content, 'utf8');
+await writeFileAtomicStable(OUT_FILE, content);
 
 console.log(`RanobeDB 扩展书目：${entries.length} 个系列 / ${meta.volumes} 卷`);
 console.log(`中文名：${meta.cnMapped} 条（其中 RanobeDB 官方标题 ${meta.cnFromRanobedb} 条）；作者 ${meta.withAuthors} / 出版社与文库 ${meta.withPublishers}`);

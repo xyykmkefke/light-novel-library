@@ -18,6 +18,21 @@ export async function writeFileAtomic(file, text, encoding = 'utf8') {
   }
 }
 
+// 内容未变时沿用旧文件的 generatedAt：构建脚本每次都 new Date()，即使零变更也
+// 会改 mtime / 产生无意义 diff，无法做字节级复现。tsRe 默认匹配 JSON 里的字段。
+export async function writeFileAtomicStable(file, text, tsRe) {
+  const re = tsRe || /"generatedAt":"[^"]*"/;
+  try {
+    const prev = await readFile(file, 'utf8');
+    const mask = (s) => s.replace(re, '"generatedAt":"<ts>"');
+    if (mask(prev) === mask(text)) {
+      const m = prev.match(re);
+      if (m) return writeFileAtomic(file, text.replace(re, m[0]));
+    }
+  } catch (err) { if (!err || err.code !== 'ENOENT') throw err; }
+  return writeFileAtomic(file, text);
+}
+
 // 缓存是否可复用：文件存在还不够，内容必须能解析成 JSON。
 // 截断/损坏的缓存按「缺失」处理，让调用方重新抓取并覆盖。
 export async function hasValidJson(file) {
