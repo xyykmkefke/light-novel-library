@@ -41,7 +41,10 @@ export function rawTagNames(metaTags = [], tags = []) {
   (Array.isArray(metaTags) ? metaTags : []).forEach(push);
   (Array.isArray(tags) ? tags : []).forEach((t) => {
     if (!t || !t.name) return;
-    if (Number(t.count) < TAG_MIN_COUNT) return;
+    const count = Number(t.count);
+    // 字段缺失时 Number(undefined) 是 NaN，而 NaN < 3 为 false —— 无票数的标签
+    // 反而绕过了「低票不参与」的门槛。缺 count 一律按低票丢弃。
+    if (!Number.isFinite(count) || count < TAG_MIN_COUNT) return;
     push(t.name);
   });
   return names;

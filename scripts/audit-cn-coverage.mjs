@@ -27,7 +27,19 @@ const coreRaw = await readFile(path.join(ROOT, 'data', 'light-novels.js'), 'utf8
 const core = JSON.parse(coreRaw.match(/window\.LN_DATA\s*=\s*(\[[\s\S]*\]);?/)[1]);
 const fillsRaw = await readFile(path.join(ROOT, 'data', 'cn-fills.json'), 'utf8').catch(() => '{"fills":{}}');
 const fills = JSON.parse(fillsRaw).fills || {};
-const cacheFiles = new Set(await readdir(CACHE_DIR).catch(() => []));
+// 缓存目录不存在时不能在「全部未查询」里报 100% 然后 exit 0 —— 那是假诊断。
+// 没有缓存就分不清「未查询 / 搜索无结果」，覆盖率结论不成立。
+let cacheFiles;
+try {
+  cacheFiles = new Set(await readdir(CACHE_DIR));
+} catch (err) {
+  if (err && err.code === 'ENOENT') {
+    console.error(`缓存目录不存在：${path.relative(ROOT, CACHE_DIR)}`);
+    console.error('先运行 fill-bgm-cn / enrich 生成搜索缓存，再跑本诊断；本次不输出覆盖率。');
+    process.exit(2);
+  }
+  throw err;
+}
 
 const buckets = {
   unqueried: [],
