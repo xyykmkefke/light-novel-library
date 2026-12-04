@@ -25,3 +25,7 @@ exclude:
   - README.md
   - HANDOVER.md
   - LICENSE
+  # 缺陷报告与会话产物不进站点；data 下的原子写临时文件 / 损坏备份同样排除
+  - BUG-加载期搜索假无结果.md
+  - "data/*.tmp-*"
+  - "data/*.corrupt-*"

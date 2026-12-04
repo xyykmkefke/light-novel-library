@@ -8,6 +8,9 @@ const FULL_CORE = 'data/light-novels.js';
 
 // 必须出现在 _config.yml exclude 中的非运行时路径
 const DEPLOY_EXCLUDES = [
+  'BUG-加载期搜索假无结果.md',
+  'data/*.tmp-*',
+  'data/*.corrupt-*',
   'node_modules',
   'scripts',
   'reports',

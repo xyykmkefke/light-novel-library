@@ -227,8 +227,9 @@ function inheritFromChildren(records, childrenByParent) {
       const freq = new Map();
       values.forEach((v) => freq.set(v, (freq.get(v) || 0) + 1));
       const [top, count] = [...freq.entries()].sort((a, b) => b[1] - a[1])[0];
-      // 单子卷直接采用；多子卷要求至少两票且过半，避免被单个外传带偏
-      const threshold = values.length === 1 ? 1 : Math.max(2, Math.ceil(values.length / 2));
+      // 单子卷直接采用；多子卷要求至少两票且「严格过半」，避免被单个外传带偏。
+      // 旧写法 ceil(n/2) 在 n 为偶数时允许恰好一半通过，平票取决于子卷顺序。
+      const threshold = values.length === 1 ? 1 : Math.max(2, Math.floor(values.length / 2) + 1);
       if (count >= threshold) {
         parent[key] = top;
         filled[key] += 1;
