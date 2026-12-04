@@ -206,7 +206,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!src) continue;
       const simplified = A.normalize(src);
@@ -229,7 +229,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!/[\\uFF01-\\uFF5E]/.test(src)) continue;
       // 把全角 ASCII 折成半角，作为「用户敲半角」的查询
@@ -252,7 +252,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!/[A-Za-z0-9]/.test(src)) continue;
       const full = src.replace(/[A-Za-z0-9]/g, (ch) =>
@@ -274,7 +274,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       if (!it.pyFull || it.pyFull.length < 4) continue;
       tested += 1;
       if (A.find(it.pyFull).includes(id)) hit += 1;
@@ -293,7 +293,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       if (!it.rpyFull || it.rpyFull.length < 4) continue;
       tested += 1;
       if (A.find(it.rpyFull).includes(id)) hit += 1;
@@ -318,7 +318,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let withRpy = 0; const junk = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const r = String(it.rpyFull || '');
       if (!r) continue;
       withRpy += 1;
@@ -347,7 +347,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       if (!it.au) continue;
       // 逐个作者名都要能搜到（含多作者用 / 、 , 分隔）
       const names = String(it.au).split(/[\\/、,，&]/).map((s) => s.trim()).filter(Boolean);
@@ -370,7 +370,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       if (!it.il) continue;
       tested += 1;
       if (A.find(it.il).includes(id)) hit += 1;
@@ -389,7 +389,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       const compacted = A.compactOf(A.normalize(src));
       if (!compacted || compacted.length < 4) continue;
@@ -412,7 +412,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!/[a-z]/.test(src)) continue;
       tested += 1;
@@ -434,7 +434,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!/[\\u30A1-\\u30F6]/.test(src)) continue;
       tested += 1;
@@ -458,7 +458,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const rpy = String(it.rpyFull || '');
       if (rpy.length < 4) continue;
       const folded = fold(rpy);
@@ -483,7 +483,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     let tested = 0, hit = 0; const miss = [];
     for (const id of ids) {
       const it = A.item(id);
-      if (!it || it.c || it.gn || it.ver) continue;
+      if (!it) continue;
       const title = String(it.cn || it.n || '');
       // 取标题前 2 字 + 作者名首字，理论上必须同时命中
       if (title.length < 4 || !it.au) continue;
