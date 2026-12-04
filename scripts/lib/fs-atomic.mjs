@@ -29,6 +29,29 @@ export async function hasValidJson(file) {
   }
 }
 
+// 读取 `window.NAME = {...}` 形式的数据包：文件不存在返回 null；存在但匹配不到
+// 或解析失败必须抛错 —— 把它当成「首次构建」会让调用方用空表重建并整包覆盖。
+export async function readWindowJsonStrict(file, varName) {
+  let raw;
+  try {
+    raw = await readFile(file, 'utf8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return null;
+    throw err;
+  }
+  // 取第一个 { 或 [ 到最后一个对应闭合符：JSON 字符串里可能含 ; 或 }，
+  // 用 [^;]* 之类的截断式正则会切坏合法数据。
+  const m = raw.match(new RegExp('window\\.' + varName + '\\s*=\\s*([\\[{])'));
+  if (!m) throw new Error(file + ' 中未找到 window.' + varName);
+  const start = raw.indexOf(m[1], m.index + m[0].length - 1);
+  const end = raw.lastIndexOf(m[1] === '{' ? '}' : ']');
+  if (start < 0 || end <= start) throw new Error(file + ' 中 window.' + varName + ' 不完整');
+  try {
+    return JSON.parse(raw.slice(start, end + 1));
+  } catch (err) {
+    throw new Error(file + ' 解析失败：' + err.message);
+  }
+}
 // 读 JSON 账本（补齐候选/已查清单）。
 // 文件不存在按首次运行返回 fallback；但「能读到、解析不了」不能同样静默当成首次 ——
 // 那样下一次落盘就把坏文件连同一整轮候选一起覆盖，历史进度永久丢失且无任何提示。
