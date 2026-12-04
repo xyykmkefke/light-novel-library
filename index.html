@@ -3412,6 +3412,9 @@
   // #meta-core-end
 
   var metaMap = loadMetaStore();
+  // 本页在启动后删除过的纠错记录（id → 删除时刻）。persistMeta 读改写时用它
+  // 阻止「磁盘上还留着的旧记录」被合并回来（恢复上游后刷新又出现）。
+  var metaDeleted = {};
 
   function loadMetaStore() {
     try {
@@ -3429,9 +3432,44 @@
     }
   }
 
+  // 两个标签页各改一本书的纠错时，后写者若用启动快照整表覆盖，先写者的记录就没了。
+  // 写前读磁盘按 id 取较新记录合并；本页删过的 id 用删除时刻挡住旧记录回流。
+  // #meta-merge-start
+  function mergeMetaWithDisk(local, disk, deleted) {
+    var out = {};
+    var put = function (id, rec) {
+      if (rec && typeof rec === 'object') out[id] = rec;
+    };
+    Object.keys(disk || {}).forEach(function (id) {
+      if (!/^\d+$/.test(id)) return;
+      var rec = disk[id];
+      if (!rec || typeof rec !== 'object') return;
+      var delTs = Number((deleted || {})[id]) || 0;
+      if (delTs && delTs >= (Number(rec.u) || 0)) return;
+      put(id, rec);
+    });
+    Object.keys(local || {}).forEach(function (id) {
+      if (!/^\d+$/.test(id)) return;
+      var rec = local[id];
+      if (!rec || typeof rec !== 'object') return;
+      var delTs = Number((deleted || {})[id]) || 0;
+      if (delTs && delTs >= (Number(rec.u) || 0)) return;
+      var cur = out[id];
+      if (!cur || (Number(rec.u) || 0) >= (Number(cur.u) || 0)) put(id, rec);
+    });
+    return out;
+  }
+  // #meta-merge-end
+
   function persistMeta() {
     if (!canStore) return false;
     try {
+      var disk = {};
+      try {
+        var raw = JSON.parse(localStorage.getItem(META_KEY) || '{}');
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) disk = raw;
+      } catch (e) { disk = {}; }
+      metaMap = mergeMetaWithDisk(metaMap, disk, metaDeleted);
       if (!Object.keys(metaMap).length) localStorage.removeItem(META_KEY);
       else localStorage.setItem(META_KEY, JSON.stringify(metaMap));
       clearStoreFailure(META_KEY);
@@ -7584,8 +7622,13 @@
       return;
     }
     var cleaned = sanitizeMeta(next);
-    if (cleaned) metaMap[id] = cleaned;
-    else delete metaMap[id];
+    if (cleaned) {
+      metaMap[id] = cleaned;
+      delete metaDeleted[id];
+    } else {
+      delete metaMap[id];
+      metaDeleted[id] = Date.now();
+    }
     persistMeta();
     applyMetaOverride(item);
     metaEditing = false;
@@ -7599,6 +7642,8 @@
   function resetMeta(id) {
     if (!metaMap[id]) return;
     delete metaMap[id];
+    // 记下删除时刻：磁盘上旧记录不能在合并时回流
+    metaDeleted[id] = Date.now();
     persistMeta();
     var item = byId.get(id);
     if (item) applyMetaOverride(item);
