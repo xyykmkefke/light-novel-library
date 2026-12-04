@@ -4254,8 +4254,11 @@
   // 只列「既没就绪也没失败」的，失败态要走另一条文案，否则会把失败说成加载中。
   function pendingIdxFor(q) {
     var names = [];
+    if (!String(q || '').trim()) return names;
+    // au 对**所有** token 都生效（matchesQuery 会拿作者名比较），不因查询是拉丁字母就跳过：
+    // 仅作者包才有的拉丁作者（ZUN / CLAMP 等）否则会假 0 条，而且既不加载也不提示。
+    if (!IDX_SHARDS.au.ready && !IDX_SHARDS.au.failed) names.push('au');
     var latin = /^[a-z0-9]+$/.test(q);
-    if (!latin && !IDX_SHARDS.au.ready && !IDX_SHARDS.au.failed) names.push('au');
     if (latin) {
       if (!IDX_SHARDS.pyf.ready && !IDX_SHARDS.pyf.failed) names.push('pyf');
       if (!IDX_SHARDS.rpy.ready && !IDX_SHARDS.rpy.failed) names.push('rpy');
@@ -4265,8 +4268,9 @@
   // 同理，失败态：相关的索引包里有失败的
   function failedIdxFor(q) {
     var names = [];
+    if (!String(q || '').trim()) return names;
+    if (IDX_SHARDS.au.failed && !IDX_SHARDS.au.ready) names.push('au');
     var latin = /^[a-z0-9]+$/.test(q);
-    if (!latin && IDX_SHARDS.au.failed && !IDX_SHARDS.au.ready) names.push('au');
     if (latin) {
       if (IDX_SHARDS.pyf.failed && !IDX_SHARDS.pyf.ready) names.push('pyf');
       if (IDX_SHARDS.rpy.failed && !IDX_SHARDS.rpy.ready) names.push('rpy');
@@ -4282,11 +4286,11 @@
   function idxRetryTargets(q, shards) {
     const latin = /^[a-z0-9]+$/.test(String(q || '').trim());
     const out = [];
+    // au 与查询类型无关；拉丁查询再额外要 pyf/rpy。
+    if (!shards.au.ready) out.push('au');
     if (latin) {
       if (!shards.pyf.ready) out.push('pyf');
       if (!shards.rpy.ready) out.push('rpy');
-    } else if (!shards.au.ready) {
-      out.push('au');
     }
     return out;
   }
@@ -7197,6 +7201,12 @@
       } else if (state.hideMine) {
         emptyEl.innerHTML = '<b>这个范围内没有未收藏的书目</b>关闭「隐藏已收藏」即可看到已收藏条目' +
           '<br><button class="btn" id="resetFilters" type="button">清除筛选条件</button>';
+      } else if (!extraLoaded && ((q && /(作者|出版社|书系)[:：]/.test(q)) || state.line)) {
+        // 作者:/出版社:/书系: 与「书系」筛选都依赖 extra 包；它没到位时的 0 条不是「没有找到」。
+        emptyEl.innerHTML = extraFailed
+          ? '<b>字段数据加载失败</b>作者 / 出版社 / 书系的搜索暂时不可用 ' +
+            '<button class="btn" id="retryExtra" type="button">重试</button>'
+          : '<b>字段数据正在加载</b>作者 / 出版社 / 书系的搜索稍后自动生效';
       } else if (state.hideChildren && !q) {
         emptyEl.innerHTML = '<b>当前条件下没有书目</b>可能是系列子卷被隐藏了，关闭「隐藏系列子卷」再看看' +
           '<br><button class="btn" id="showChildrenBtn" type="button">显示系列子卷</button>';
@@ -8663,13 +8673,18 @@
       return;
     }
     // 作者索引的重试 / 立即加载：按钮在空结果区，走 emptyEl 委托
+    // 字段包失败后的重试（空结果区）：与详情里的「字段加载失败·重试」等价
+    if (e.target.closest('#retryExtra')) {
+      loadExtra(true).then(function () { updateDataHint(); render(); });
+      return;
+    }
     if (e.target.closest('#retryAuIdx')) {
       var idxBtn = e.target.closest('#retryAuIdx');
       if (idxBtn.disabled) return;
       idxBtn.disabled = true;
       // 按当前查询实际缺的索引重拉（拉丁 → pyf/rpy，CJK → au），
       // 不相关的索引包不去碰；一个都没缺时退回 au，保持旧行为。
-      var need = idxRetryTargets(state.q, IDX_SHARDS);
+      var need = idxRetryTargets(normalize(state.q).trim(), IDX_SHARDS);
       if (!need.length) need = ['au'];
       Promise.all(need.map(function (n) { return loadIdx(n, true); })).then(function () {
         render();

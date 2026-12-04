@@ -453,9 +453,10 @@ test('读回本地记录保留格式/藏书标记时间', () => {
 test('索引重试按查询类型重拉全部缺失索引', () => {
   // 只关心 ready 标志；其它状态字段与判据无关
   const st = (o) => ({ au: { ready: !!o.au }, pyf: { ready: !!o.pyf }, rpy: { ready: !!o.rpy } });
-  assert(idxRetryTargets('gridman', st({})).join(',') === 'pyf,rpy', '拉丁查询应重拉 pyf 与 rpy');
-  assert(idxRetryTargets('gridman', st({ pyf: true })).join(',') === 'rpy', '已就绪的索引不应重拉');
-  assert(idxRetryTargets('gridman', st({ pyf: true, rpy: true })).length === 0, '全就绪时应为空');
+  // au 对所有查询生效（作者名也参与匹配），拉丁查询再额外要 pyf/rpy
+  assert(idxRetryTargets('gridman', st({})).join(',') === 'au,pyf,rpy', '拉丁查询应重拉 au+pyf+rpy');
+  assert(idxRetryTargets('gridman', st({ au: true, pyf: true })).join(',') === 'rpy', '已就绪的索引不应重拉');
+  assert(idxRetryTargets('gridman', st({ au: true, pyf: true, rpy: true })).length === 0, '全就绪时应为空');
   assert(idxRetryTargets('文学少女', st({})).join(',') === 'au', 'CJK 查询应重拉作者索引');
   assert(idxRetryTargets('文学少女', st({ au: true })).length === 0, '作者索引就绪时应为空');
   // 现有口径：索引判定只认小写拉丁（与 pendingIdxFor / failedIdxFor 一致）
