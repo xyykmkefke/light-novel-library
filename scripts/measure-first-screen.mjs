@@ -5,7 +5,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe, killBrowserTree } from './lib/browser.mjs';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -171,7 +171,7 @@ try {
   // 失败样本会被当成「极快结果」。用「是否真的出现过卡片」判定样本有效性。
   record.sampleValid = Number(record.cardAt) > 0 && Number(record.cards) > 0;
 } finally {
-  try { child.kill(); } catch { /* 已退出 */ }
+  try { killBrowserTree(child, profile); } catch { /* 已退出 */ }
   await new Promise((resolve) => server.close(resolve));
 }
 

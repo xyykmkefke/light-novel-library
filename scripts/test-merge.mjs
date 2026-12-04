@@ -439,6 +439,15 @@ test('读回本地记录保留格式/藏书标记时间', () => {
   assert(normalizeEntry({ s: 'done', mu: 'abc' }).mu === 0, '非法 mu 应为 0');
   assert(normalizeEntry({ s: 'done', mu: -5 }).mu === 0, '负数 mu 应为 0');
   assert(normalizeEntry({ s: 'done' }).mu === 0, '缺 mu 应为 0');
+  // 同一条读回路径上的其它字段也要守：rvU 丢了书评会被同步判旧，f 丢了完成日期错位，
+  // t/u 丢了排序与合并都会偏。
+  const full = normalizeEntry({ s: 'done', t: 100, u: 200, f: 50, r: 9, rv: '短评', nt: '笔记', rvU: 300, fm: 'ebook', ow: 1, mu: 400 });
+  assert(full.rvU === 300 && full.f === 50 && full.r === 9, JSON.stringify(full));
+  assert(full.rv === '短评' && full.nt === '笔记', JSON.stringify(full));
+  assert(full.t === 100 && full.u === 200, JSON.stringify(full));
+  // 旧格式：数字即加入时间，视为读完
+  const legacy = normalizeEntry(1700000000000);
+  assert(legacy.s === 'done' && legacy.t === 1700000000000 && legacy.u === 1700000000000, JSON.stringify(legacy));
 });
 
 test('索引重试按查询类型重拉全部缺失索引', () => {
