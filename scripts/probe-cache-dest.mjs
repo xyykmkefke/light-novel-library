@@ -1,15 +1,16 @@
 // 一次性诊断：Cache API 读回来的 Request，destination 到底是什么。
 //
 // 背景：galgame 的 sw.js 用 `req.destination === 'image'` 判断「这是不是封面」，
-// 实测该字段在从缓存读回时恒为 ''（Cache API 只保留 url/method/headers/mode）。
-// 轻小说的 sw.js 与 index.html 用的是同一套写法（destination + 正则），
-// 需要确认这里是不是同一个结果 —— 若是，那 destination 那一半是死代码，
-// 整个判断完全由正则单独承担，正则漏掉哪个域名就会删错东西。
+// 注意：本脚本用 new Request(...) 构造探针，而 Request 构造器的 destination
+// 恒为空串，读回自然也空 —— 这只能证明「构造的 Request 没有该字段」，
+// 不能证明 Cache API 丢了真实 img/script 请求的 destination。要证明后者需让
+// 页面发起真实 <img>/<script> 请求经 SW 落缓存后再读回（见 backlog）。
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
+import { killBrowserTree } from './lib/browser.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -120,6 +121,12 @@ await acquireBrowserLock({ label: 'ln-probe-cache-dest' });
       await sleep(400);
     }
 
+    // SW 首次安装需要一点时间：没看到 yuc-ln- 缓存就取样，会得到 noCacheNames 假结果。
+    for (let i = 0; i < 25; i += 1) {
+      const ready = await evaluate("(async () => (await caches.keys()).some((k) => k.indexOf('yuc-ln-') === 0))()").catch(() => false);
+      if (ready) break;
+      await sleep(400);
+    }
     const out = await evaluate(`(async () => {
       if (!('caches' in window)) return { noCaches: true };
       const names = await caches.keys();
@@ -158,17 +165,10 @@ await acquireBrowserLock({ label: 'ln-probe-cache-dest' });
     })()`);
 
     console.log(JSON.stringify(out, null, 2));
+    console.log('注意：探针是构造 Request，destination 恒为空；结论只覆盖正则分支，不能据此删掉真实请求的 destination 判断。');
   } finally {
     try { ws?.close(); } catch {}
-    if (child) {
-      try { spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {}
-      const tag = path.basename(profileDir);
-      try {
-        spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
-          `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${tag}*' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }`,
-        ], { stdio: 'ignore' });
-      } catch {}
-    }
+    try { killBrowserTree(child, profileDir); } catch {}
     try { server.close(); } catch {}
     await sleep(800);
     try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
