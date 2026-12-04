@@ -46,10 +46,9 @@ export function browserArgs({ cdpPort, profile, url, windowSize = '1440,1100' })
 export function launchBrowser(exe, options) {
   const child = spawn(exe, browserArgs(options), { stdio: 'ignore' });
   spawned.push({ child, profile: options && options.profile });
-  child.once('exit', () => {
-    const i = spawned.findIndex((x) => x.child === child);
-    if (i >= 0) spawned.splice(i, 1);
-  });
+  // 不要在这里移除记录：Edge launcher 拉起真正的 browser 后自身先退出，此时
+  // spawned 一空，Ctrl-C 的 killSpawnedBrowsers 就杀不到那个仍在运行的浏览器。
+  // 记录随进程结束一起消失，单次脚本启动的浏览器数量本来就很少。
   return child;
 }
 
@@ -77,11 +76,16 @@ export function killBrowserTree(child, profileDir) {
   const tag = path.basename(profileDir);
   const ps = [
     // 不按进程名过滤：CHROME_PATH 指向 Chrome 时不叫 msedge.exe，写死名字会漏杀；
-    `| Where-Object { $_.CommandLine -like '*${tag}*' }`,
+    // 但必须以 Get-CimInstance 开头 —— 上一轮只删了过滤条件、把这条也一起删了，
+    // 命令以空管道开头，PowerShell 直接报「不允许使用空管道元素」并退出 1。
+    'Get-CimInstance Win32_Process',
+    // 排除 PowerShell 自己：它的命令行也含 tag，否则 Stop-Process 会把自己也杀掉（exit -1）。
+    `| Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*${tag}*' }`,
     '| ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }',
   ].join(' ');
   try {
-    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'ignore' });
+    const r = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { stdio: 'ignore' });
+    if (r && r.status !== 0) console.warn('[browser] PowerShell 清理失败（status ' + r.status + '）');
   } catch {}
 }
 
