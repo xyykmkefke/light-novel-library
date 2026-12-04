@@ -4050,6 +4050,9 @@
       if (name === 'au') {
         if (pair[0]) item.au = pair[0];
         if (pair[1]) item.il = pair[1];
+        // 索引包是上游值：写完要重新压上本地纠错，否则内存里已生效的作者纠错
+        // 会被这次加载悄悄回退（详情还显示新名，搜索却搜不到）。
+        if (metaMap[String(item.i)]) applyMetaOverride(item);
       } else {
         item[sh.field] = pair;
       }

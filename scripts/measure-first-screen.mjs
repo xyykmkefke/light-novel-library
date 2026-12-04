@@ -170,6 +170,10 @@ try {
   // cardAt 仍是 0，旧实现照样打印「首张卡片出现：0 ms」并以退出码 0 结束，
   // 失败样本会被当成「极快结果」。用「是否真的出现过卡片」判定样本有效性。
   record.sampleValid = Number(record.cardAt) > 0 && Number(record.cards) > 0;
+  // FCP / load 缺失时不能当 0 ms 打印：列出来交给输出标「未测得」。
+  record.metricsMissing = [];
+  if (!(Number(record.fcp) > 0)) record.metricsMissing.push('fcp');
+  if (!(Number(record.load) > 0)) record.metricsMissing.push('load');
 } finally {
   try { killBrowserTree(child, profile); } catch { /* 已退出 */ }
   await new Promise((resolve) => server.close(resolve));
@@ -186,9 +190,9 @@ if (WANT_JSON) {
 } else {
   console.log('首屏实测（无缓存、headless、本机 static server）：');
   console.log(`  首张卡片出现：${record.sampleValid ? Math.round(record.cardAt) + ' ms' : '未出现（测量无效）'}` +
-    `（当时 ${record.cardCountAt} 张；FCP ${Math.round(record.fcp)} ms）`);
-  console.log(`  DOMContentLoaded：${Math.round(record.dcl)} ms · load：${Math.round(record.load)} ms`);
-  console.log(`  数据请求 ${record.dataRequests} 个 / ${record.dataTransferKB} KB（lite ${record.liteKB} KB）`);
+    `（当时 ${record.cardCountAt} 张；FCP ${record.metricsMissing.includes('fcp') ? '未测得' : Math.round(record.fcp) + ' ms'}）`);
+  console.log(`  DOMContentLoaded：${Math.round(record.dcl)} ms · load：${record.metricsMissing.includes('load') ? '未测得（首卡后 600ms 时点仍未触发）' : Math.round(record.load) + ' ms'}`);
+  console.log(`  数据请求 ${record.dataRequests} 个 / ${record.dataTransferKB} KB（lite ${record.liteKB} KB；首卡后 600ms 时点）`);
   console.log(`  全部请求 ${record.totalRequests} 个 / ${record.totalTransferKB} KB；已渲染卡片 ${record.cards} 张`);
   console.log(`  SW 注册 ${record.swRegs} 个${record.swRegs ? '（第二次导航可能命中 SW 缓存，数字仅供参考）' : ''} · controller=${record.swControlled}`);
 }
