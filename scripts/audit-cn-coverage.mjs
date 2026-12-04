@@ -48,6 +48,7 @@ const buckets = {
   sameNameWithCn: [], // 理应已被 fill-cn 采纳，出现即异常
   nearWithCn: [],
   unrelated: [],
+  cacheBroken: [],
 };
 
 for (const x of core) {
@@ -58,13 +59,20 @@ for (const x of core) {
     buckets.unqueried.push(x);
     continue;
   }
-  let list = [];
+  let list = null;
   try {
     list = JSON.parse(await readFile(path.join(CACHE_DIR, key), 'utf8'));
-  } catch {
-    list = [];
+  } catch (err) {
+    // 文件不存在 = 没查过；读到但解析不了是另一个问题，不能混进「搜索无结果」
+    if (err && err.code === 'ENOENT') { buckets.unqueried.push(x); continue; }
+    buckets.cacheBroken.push({ id: String(x.i), file: key, error: err && err.message });
+    continue;
   }
-  if (!Array.isArray(list) || !list.length) {
+  if (!Array.isArray(list)) {
+    buckets.cacheBroken.push({ id: String(x.i), file: key, error: '不是数组' });
+    continue;
+  }
+  if (!list.length) {
     buckets.noResults.push(x);
     continue;
   }
@@ -101,11 +109,15 @@ const rows = [
   ['同名且有中文名（异常，应已被采纳）', buckets.sameNameWithCn],
   ['近似同名且有中文名（候选）', buckets.nearWithCn],
   ['只有无关结果', buckets.unrelated],
+  ['缓存损坏（解析失败）', buckets.cacheBroken],
 ];
 for (const [label, list] of rows) {
   console.log(`${label}：${list.length} 条（${total ? (list.length / total * 100).toFixed(1) : 0}%）`);
 }
 
+if (buckets.cacheBroken.length) {
+  console.error(`缓存损坏 ${buckets.cacheBroken.length} 条：比例不可用（示例 ${buckets.cacheBroken.slice(0, 3).map((b) => b.id).join('/')}）`);
+}
 if (SAMPLES && buckets.nearWithCn.length) {
   console.log('\n近似候选样例：');
   for (const { x, near } of buckets.nearWithCn.slice(0, SAMPLES)) {
@@ -116,3 +128,4 @@ if (SAMPLES && buckets.sameNameWithCn.length) {
   console.log('\n异常样例（同名有中文名却未采纳）：');
   for (const x of buckets.sameNameWithCn.slice(0, SAMPLES)) console.log(`  ${x.i} ${x.n}`);
 }
+if (buckets.cacheBroken.length) process.exitCode = 2;
