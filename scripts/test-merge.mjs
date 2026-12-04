@@ -107,6 +107,25 @@ return mergeDeletedStores;`,
 )();
 
 
+// 导入新增条目：rvU 回退与时间戳归一；坏存储读回必须拒绝数组。
+const inStart = html.indexOf('// #import-new-start');
+const inEnd = html.indexOf('// #import-new-end');
+const sdStart = html.indexOf('// #store-decode-start');
+const sdEnd = html.indexOf('// #store-decode-end');
+if (inStart < 0 || inEnd < 0 || sdStart < 0 || sdEnd < 0) {
+  console.error('未在 index.html 找到导入新增/存储解码标记');
+  process.exit(1);
+}
+const importedEntryFrom = new Function(
+  'FORMATS', 'hasOwn',
+  `${html.slice(inStart, inEnd)}
+return importedEntryFrom;`,
+)(FORMATS, hasOwn);
+const parseStoreObject = new Function(
+  `${html.slice(sdStart, sdEnd)}
+return parseStoreObject;`,
+)();
+
 let passed = 0;
 let failed = 0;
 function test(name, fn) {
@@ -499,6 +518,24 @@ test('本页纠错写盘时与磁盘按 u 合并，且删除标记能挡住旧�
   const newerThanTomb = mergeMetaWithDisk({}, { 2: { u: 300 } }, { 2: 250 });
   assert(!!newerThanTomb['2'], '记录晚于删除时刻应保留');
   assert(Object.keys(mergeMetaWithDisk({ abc: { u: 1 } }, {})).length === 0, '非法 id 应忽略');
+});
+
+test('导入新增条目：无时间戳的书评用导入时刻，字段数字归一', () => {
+  const e1 = importedEntryFrom({ review: '旧备份', addedAt: '100' }, 'done', 2, 0, 0, 5000);
+  assert(e1.rvU === 5000, '无书评时间戳应回退到导入时刻，实际 ' + e1.rvU);
+  assert(e1.t === 100 && e1.u === 100, '字符串时间戳应归一为数字，实际 ' + JSON.stringify({ t: e1.t, u: e1.u }));
+  const e2 = importedEntryFrom({ review: 'x', reviewUpdatedAt: 300, updatedAt: 200 }, 'done', 0, 0, 0, 5000);
+  assert(e2.rvU === 300, '有 reviewUpdatedAt 时应使用它，实际 ' + e2.rvU);
+  const e3 = importedEntryFrom(null, 'want', 0, 0, 3, 5000);
+  assert(e3.rvU === 0 && e3.t === 5003 && e3.u === 5000, JSON.stringify(e3));
+});
+
+test('坏存储读回拒绝数组与坏 JSON，合法对象照常返回', () => {
+  assert(parseStoreObject('') !== null, '空串应视为空表');
+  assert(parseStoreObject('[{"s":"done"}]') === null, '数组应被拒绝');
+  assert(parseStoreObject('{"1":') === null, '坏 JSON 应被拒绝');
+  assert(parseStoreObject('null') === null, 'null 应被拒绝');
+  assert(parseStoreObject('{"1":{"s":"done"}}')['1'].s === 'done', '合法对象应返回');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);

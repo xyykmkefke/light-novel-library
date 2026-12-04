@@ -3418,8 +3418,9 @@
 
   function loadMetaStore() {
     try {
-      var parsed = JSON.parse(localStorage.getItem(META_KEY) || 'null');
-      if (!parsed || typeof parsed !== 'object') return {};
+      var metaRaw = localStorage.getItem(META_KEY);
+      var parsed = parseStoreObject(metaRaw);
+      if (!parsed) { stashCorrupt(META_KEY, metaRaw); return {}; }
       var out = {};
       Object.keys(parsed).forEach(function (id) {
         if (!/^\d+$/.test(id)) return;
@@ -4394,6 +4395,23 @@
   var toastEl = $('toast');
   var toastTimer = null;
 
+  // 坏数据不能静默变空表后被下一次保存覆盖：先把原文另存到 <key>.corrupt 再退回空。
+  function stashCorrupt(key, raw) {
+    if (!raw) return;
+    try { localStorage.setItem(key + '.corrupt', raw); } catch (e) { /* 存不下就算了 */ }
+    console.warn('[store] ' + key + ' 内容损坏，原文已另存到 ' + key + '.corrupt');
+  }
+  // 纯函数：合法对象返回对象，数组/非对象/解析失败返回 null（调用方据此告警并回退）。
+  // #store-decode-start
+  function parseStoreObject(raw) {
+    if (!raw) return {};
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch (e) { return null; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed;
+  }
+  // #store-decode-end
+
   // 兼容旧版数据：数字表示加入时间，视为「读完」；保留阅读进度与最后更新时间
   // #entry-core-start
   function normalizeEntry(v) {
@@ -4429,8 +4447,8 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return {};
-      var parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return {};
+      var parsed = parseStoreObject(raw);
+      if (!parsed) { stashCorrupt(STORAGE_KEY, raw); return {}; }
       var out = {};
       Object.keys(parsed).forEach(function (id) {
         // 只接受数字 ID，避免异常键（如 __proto__）污染对象原型
@@ -4516,8 +4534,9 @@
   // 书评草稿：输入时暂存本机，关闭详情、切换书目或刷新后仍可恢复
   function loadDrafts() {
     try {
-      var parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
-      if (!parsed || typeof parsed !== 'object') return {};
+      var draftRaw = localStorage.getItem(DRAFT_KEY);
+      var parsed = parseStoreObject(draftRaw);
+      if (!parsed) { stashCorrupt(DRAFT_KEY, draftRaw); return {}; }
       var out = {};
       Object.keys(parsed).forEach(function (id) {
         if (!/^\d+$/.test(id)) return;
@@ -9320,6 +9339,11 @@
     myMap[id].rvU = myMap[id].u;
     markDay();
     saveMine();
+    // 评分也算书评改动：rvU 刚被抬到 now，未保存的短评/笔记此时若不落草稿，
+    // 会因为 draft.t <= rvU 被判「陈旧」而丢失。立即按当前输入框内容存一份。
+    var rateRv = $('reviewShort');
+    var rateNt = $('reviewNote');
+    if (rateRv && rateNt) saveDraft(id, rateRv.value, rateNt.value);
     render();
     var box = $('detailReview');
     box.querySelectorAll('[data-rate]').forEach(function (b) {
@@ -9941,6 +9965,31 @@
   // 写入书评类字段时必须同步抬高 rvU —— 导入后 2.5s 会自动云同步，mergeRemoteState
   // 按 rvU 判「谁更新」；不抬就会把刚导入的书评判成旧值，被远端空书评覆盖回去。
   // #import-merge-start
+  // 导入里「新增条目」的字段构造：时间戳一律先 Number 归一；书评类内容若没有任何
+  // 时间戳（旧备份常见），rvU 抬到导入时刻，否则 2.5s 后的自动同步会把它判旧覆盖。
+  // #import-new-start
+  function importedEntryFrom(entry, status, vol, finished, index, nowTs) {
+    var now = Number(nowTs) || Date.now();
+    var hasReview = !!(entry && (entry.review || entry.note || entry.rating));
+    var rvU = Math.max(0, Math.round(Number(entry && (entry.reviewUpdatedAt || entry.updatedAt)) || 0));
+    if (!rvU && hasReview) rvU = now;
+    return {
+      s: status,
+      t: Number(entry && (entry.addedAt || entry.updatedAt)) || (now + index),
+      vol: vol,
+      u: Number(entry && (entry.updatedAt || entry.addedAt)) || now,
+      f: finished || (status === 'done' ? now : 0),
+      r: Math.max(0, Math.min(10, Math.round(Number(entry && entry.rating) || 0))),
+      rv: String((entry && entry.review) || '').slice(0, 140),
+      nt: String((entry && entry.note) || '').slice(0, 1000),
+      rvU: rvU,
+      fm: entry && hasOwn(FORMATS, entry.format) ? entry.format : '',
+      ow: entry && entry.owned ? 1 : 0,
+      mu: Math.max(0, Math.round(Number(entry && entry.formatUpdatedAt) || 0))
+    };
+  }
+  // #import-new-end
+
   function mergeImportedEntry(cur, entry) {
     var inRating = Math.max(0, Math.min(10, Math.round(Number(entry.rating) || 0)));
     var wroteReview = false;
@@ -9993,20 +10042,7 @@
           var finished = isObj && Number(entry.finishedAt) || 0;
           var cur = myMap[id];
           if (!cur) {
-            myMap[id] = {
-              s: status,
-              t: (isObj && entry.addedAt) || (Date.now() + index),
-              vol: vol,
-              u: (isObj && (entry.updatedAt || entry.addedAt)) || Date.now(),
-              f: finished || (status === 'done' ? Date.now() : 0),
-              r: Math.max(0, Math.min(10, Math.round(Number(isObj && entry.rating) || 0))),
-              rv: String((isObj && entry.review) || '').slice(0, 140),
-              nt: String((isObj && entry.note) || '').slice(0, 1000),
-              rvU: Math.max(0, Math.round(Number(isObj && entry.reviewUpdatedAt) || 0)),
-              fm: isObj && hasOwn(FORMATS, entry.format) ? entry.format : '',
-              ow: isObj && entry.owned ? 1 : 0,
-              mu: Math.max(0, Math.round(Number(isObj && entry.formatUpdatedAt) || 0))
-            };
+            myMap[id] = importedEntryFrom(isObj ? entry : null, status, vol, finished, index, Date.now());
             clearDeleted(id);
             added += 1;
             return;
