@@ -90,6 +90,17 @@ const stampRestored = new Function(
 return stampRestored;`,
 )();
 
+// meta 存读改写：多标签页各改一本书的纠错不能互相覆盖。
+const mmStart = html.indexOf('// #meta-merge-start');
+const mmEnd = html.indexOf('// #meta-merge-end');
+if (mmStart < 0 || mmEnd < 0) {
+  console.error('未在 index.html 找到 meta 合并标记');
+  process.exit(1);
+}
+const mergeMetaWithDisk = new Function(
+  `${html.slice(mmStart, mmEnd)}
+return mergeMetaWithDisk;`,
+)();
 const mergeDeletedStores = new Function(
   `${html.slice(dmStart, dmEnd)}
 return mergeDeletedStores;`,
@@ -475,6 +486,19 @@ test('本机较新的「在读」不被旧 vol 反推回读完', () => {
   const map2 = { 1: { s: 'doing', t: 100, vol: 1, u: 200, f: 0, r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0 } };
   mergeRemoteState(map2, {}, { items: [{ id: 1, status: 'doing', addedAt: 100, vol: 10, updatedAt: 300 }] }, totalOf);
   assert(map2['1'].s === 'done', '远端较新且读满应补成 done，实际 ' + map2['1'].s);
+});
+
+test('本页纠错写盘时与磁盘按 u 合并，且删除标记能挡住旧记录', () => {
+  const merged = mergeMetaWithDisk({ 1: { u: 100, cn: '本地' } }, { 1: { u: 300, cn: '较新' }, 2: { u: 200 } }, {});
+  assert(merged['1'].cn === '较新', '磁盘较新应胜出，实际 ' + merged['1'].cn);
+  assert(merged['2'] && merged['2'].u === 200, '磁盘独有记录应并入');
+  const kept = mergeMetaWithDisk({ 1: { u: 500, cn: '本地新' } }, { 1: { u: 100, cn: '磁盘旧' } }, {});
+  assert(kept['1'].cn === '本地新', '本地较新应保留');
+  const dropped = mergeMetaWithDisk({}, { 2: { u: 200 } }, { 2: 250 });
+  assert(!dropped['2'], '删除时刻晚于记录 u 时应丢弃');
+  const newerThanTomb = mergeMetaWithDisk({}, { 2: { u: 300 } }, { 2: 250 });
+  assert(!!newerThanTomb['2'], '记录晚于删除时刻应保留');
+  assert(Object.keys(mergeMetaWithDisk({ abc: { u: 1 } }, {})).length === 0, '非法 id 应忽略');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
