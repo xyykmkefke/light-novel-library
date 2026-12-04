@@ -5,7 +5,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe } from './lib/browser.mjs';
+import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe, killBrowserTree } from './lib/browser.mjs';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -578,7 +578,7 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
   process.exitCode = 1;
 } finally {
   try { ws?.close(); } catch {}
-  try { child?.kill(); } catch {}
+  try { killBrowserTree(child, profile); } catch {}
   server.close();
 }
 

@@ -76,7 +76,7 @@ export function killBrowserTree(child, profileDir) {
   // 拼完整路径时 `\` 在 PowerShell -like 里是字面量，替换成 `\\` 反而永远匹配不到。
   const tag = path.basename(profileDir);
   const ps = [
-    'Get-CimInstance Win32_Process -Filter "Name=\'msedge.exe\'"',
+    // 不按进程名过滤：CHROME_PATH 指向 Chrome 时不叫 msedge.exe，写死名字会漏杀；
     `| Where-Object { $_.CommandLine -like '*${tag}*' }`,
     '| ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch {} }',
   ].join(' ');

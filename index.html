@@ -8936,10 +8936,13 @@
       return;
     }
     e.preventDefault();
-    // 长按刚结束时浏览器只会补一个 click，拦下这一次即可，避免误开详情
+    // 长按刚结束时浏览器补发的 click 一律拦下：原来只在 700ms 内 return，
+    // 松手更晚时既会冒泡到 document 的「点外部关菜单」，又会继续 openDetail。
+    // stopPropagation 是必须的 —— 只 return 挡不住冒泡。
     if (suppressClick) {
       suppressClick = false;
-      if (Date.now() - lastLongPress < 700) return;
+      e.stopPropagation();
+      return;
     }
     openDetail(card.dataset.id);
   });
@@ -9128,6 +9131,8 @@
   // 点击菜单外、滚动或窗口尺寸变化时收起
   document.addEventListener('click', function (e) {
     if (cardMenu.hidden) return;
+    // 长按补发的 click 不该被当成「点外部」：消费掉标记就返回
+    if (suppressClick) { suppressClick = false; return; }
     if (Date.now() - lastLongPress < 500) return;
     if (!e.target.closest('#cardMenu')) closeCardMenu();
   });
