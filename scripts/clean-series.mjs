@@ -4,7 +4,7 @@
 // 缺少关联数据时，退回「系列标题前缀 + 卷标/后缀词」规则。
 
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readWindowJsonStrict, writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initials } from './build-pinyin.mjs';
@@ -463,12 +463,10 @@ export async function buildData(records, relations = new Map(), {
   // 拆包：详情字段按需加载，网格首屏不下载；封面只存路径，运行时再拼图片域名
   const EXTRA_KEYS = ['au', 'il', 'pub', 'line', 'isbn', 'fisbn', 'jd'];
   // 重建时保留 openBD / RanobeDB 已写回 extra 的补全字段，避免清洗覆盖
-  let previousExtra = {};
-  try {
-    const extraRaw = await readFile(path.join(ROOT, 'data', 'light-novels-extra.js'), 'utf8');
-    const extraMatch = extraRaw.match(/window\.LN_EXTRA\s*=\s*(\{[\s\S]*\});?/);
-    if (extraMatch) previousExtra = JSON.parse(extraMatch[1]);
-  } catch { /* 首次构建没有 extra 文件 */ }
+  // 只有「文件不存在」才算首次构建；读到但解析失败必须抛错 —— 否则这里会
+  // 静默回退空表，重建时把只存在于 extra 的补全字段（jd/fisbn/isbn）整批覆盖，
+  // 而这些字段的分页缓存无法恢复。
+  const previousExtra = (await readWindowJsonStrict(path.join(ROOT, 'data', 'light-novels-extra.js'), 'LN_EXTRA')) || {};
   const extra = {};
   const final = records.map(({ rt, ...rest }) => {
     const out = { ...rest, c: flags.has(String(rest.i)) };
