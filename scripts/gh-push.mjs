@@ -8,13 +8,17 @@
 // autocrlf 下工作区是 CRLF、仓库里是 LF，直接读磁盘会得到 CRLF 内容，
 // 提交上去 git 再算一次 tree 校验必然失败（三站都踩过）。
 //
-// 用法：node scripts/gh-push.mjs [branch]
+// 用法：node scripts/gh-push.mjs [branch] [--prune]
+// 默认**不删除**远端有、本地没有的文件：本地检出若落后，那些文件是别人刚推的，
+// 静默删除等于用旧快照镜像远端。确实要镜像删除时显式加 --prune。
 
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const BRANCH = process.argv[2] || 'main';
+const ARGS = process.argv.slice(2);
+const BRANCH = ARGS.find((a) => !a.startsWith('--')) || 'main';
+const PRUNE = ARGS.includes('--prune');
 
 function git(args, opts = {}) {
   // 只在调用方没指定 encoding 时补 utf8；要二进制时调用方传 'buffer'
@@ -93,7 +97,29 @@ for (const [p, sha] of localBlobs) {
   tree.push({ path: p, mode: '100644', type: 'blob', sha: blob.sha });
   changed += 1;
 }
-// 远端有、本地没有 → 删除
+// #gh-delete-start
+// 远端有、本地没有的文件：默认只报告不删（本地可能落后）；--prune 时才生成删除项。
+function planDeletions(remoteBlobs, localBlobs, prune) {
+  const entries = [];
+  const skipped = [];
+  for (const [p] of remoteBlobs) {
+    if (localBlobs.has(p)) continue;
+    if (prune) entries.push({ path: p, mode: '100644', type: 'blob', sha: null });
+    else skipped.push(p);
+  }
+  return { entries, skipped };
+}
+// #gh-delete-end
+
+// 远端有、本地没有 → 默认保留，--prune 才删除
+const deletionPlan = planDeletions(remoteBlobs, localBlobs, PRUNE);
+for (const entry of deletionPlan.entries) {
+  tree.push(entry);
+  changed += 1;
+}
+if (deletionPlan.skipped.length) {
+  console.log(`远端独有 ${deletionPlan.skipped.length} 个文件未删除（本地 HEAD 没有它们；确认要镜像删除时加 --prune）`);
+}
 for (const p of remoteBlobs.keys()) {
   if (localBlobs.has(p)) continue;
   tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
