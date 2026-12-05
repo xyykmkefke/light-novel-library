@@ -2,7 +2,7 @@
 // 用法：node scripts/build-ranobedb.mjs
 // 数据来源：https://ranobedb.org（ODbL），目录缓存在 data/build/ranobedb-catalog/
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { writeFileAtomic, writeFileAtomicStable } from './lib/fs-atomic.mjs';
+import { hasValidJson, writeFileAtomic, writeFileAtomicStable } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import OpenCC from 'opencc-js';
 import { initials } from './build-pinyin.mjs';
@@ -96,16 +96,20 @@ async function loadCatalog() {
     console.log(`RanobeDB 目录：${meta.count} 个系列，共 ${meta.totalPages} 页`);
   }
 
-  for (let page = (meta.fetched || 1) + 1; page <= meta.totalPages; page += 1) {
+  // 逐页校验缓存完整性？不能只信 meta.fetched：缓存目录被清理、某页写盘失败、
+// 或中断留下半截 JSON 时，缺页会被永久跳过，产物少几百个系列却仍然 exit 0。
+  for (let page = 1; page <= meta.totalPages; page += 1) {
     const file = path.join(CACHE_DIR, `page-${String(page).padStart(4, '0')}.json`);
-    try {
-      await readFile(file);
-      continue;
-    } catch { /* 继续抓取 */ }
+    if (await hasValidJson(file)) continue;
     const json = await fetchJson(`${BASE}?limit=${LIMIT}&page=${page}`);
-    await writeFileAtomic(file, JSON.stringify(json.series || []), 'utf8');
-    meta.fetched = page;
-    await writeFileAtomic(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
+    if (!json || !Array.isArray(json.series)) {
+      throw new Error(`RanobeDB 第 ${page} 页响应缺少 series 数组`);
+    }
+    await writeFileAtomic(file, JSON.stringify(json.series), 'utf8');
+    if (!Number.isFinite(Number(meta.fetched)) || page > Number(meta.fetched)) {
+      meta.fetched = page;
+      await writeFileAtomic(path.join(CACHE_DIR, 'meta.json'), JSON.stringify(meta), 'utf8');
+    }
     if (page % 10 === 0) console.log(`RanobeDB 目录进度 ${page}/${meta.totalPages}`);
     await sleep(DELAY_MS);
   }
@@ -113,6 +117,13 @@ async function loadCatalog() {
   const series = [];
   for (const file of (await readdir(CACHE_DIR)).filter((x) => /^page-\d+\.json$/.test(x)).sort()) {
     series.push(...await readJson(path.join(CACHE_DIR, file)));
+  }
+  // 去重 id 数与目录声明总数必须一致，否则是缺页/坏页，不能拿残缺目录继续生成
+  const uniqueIds = new Set(series
+    .map((s) => Number(s && s.id))
+    .filter((n) => Number.isSafeInteger(n) && n > 0));
+  if (Number(meta.count) > 0 && uniqueIds.size !== Number(meta.count)) {
+    throw new Error(`RanobeDB 目录缓存不完整：去重 ${uniqueIds.size} 个系列，meta.count=${meta.count}`);
   }
   return series;
 }
