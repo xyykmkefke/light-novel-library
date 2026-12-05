@@ -4,7 +4,7 @@
 // 按日文原名精确匹配核心条目，产物写入 data/ranobedb-counts.json，由 clean-series 应用。
 // 只填空值；册数取 max(RanobeDB 卷数, 本地子卷数)，避免比实际子卷少而提前触发「读完」。
 import { readFile, readdir } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { writeFileAtomicStable } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -46,12 +46,23 @@ try {
 if (!files.length) throw new Error('RanobeDB 目录缓存为空，请先运行 npm run build-rn');
 
 const byTitle = new Map();
+let duplicates = 0;
 for (const file of files) {
   const list = JSON.parse(await readFile(path.join(CATALOG_DIR, file), 'utf8'));
   for (const series of Array.isArray(list) ? list : []) {
+    if (!series || series.hidden) continue; // 与 build-ranobedb 一致：隐藏记录不参与
     const key = norm(series.title_orig);
-    if (!key || byTitle.has(key)) continue;
-    byTitle.set(key, series);
+    if (!key) continue;
+    const prev = byTitle.get(key);
+    if (!prev) {
+      byTitle.set(key, series);
+      continue;
+    }
+    // 同一 title_orig 常有主系列与拆卷版（如 25 卷 vs 上/中/下 46 卷）。
+    // 取 id 较小的一条（更早建立、通常是主系列），而不是被分页顺序决定；
+    // 同 id 时保留先出现的，避免依赖缓存拼接次序。
+    duplicates += 1;
+    if ((Number(series.id) || Infinity) < (Number(prev.id) || Infinity)) byTitle.set(key, series);
   }
 }
 
@@ -78,5 +89,5 @@ for (const item of core) {
   if (Object.keys(entry).length) counts[String(item.i)] = entry;
 }
 
-await writeFileAtomic(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats, counts })}\n`, 'utf8');
-console.log(`RanobeDB 册数：目录 ${stats.catalog} 个系列，同名命中 ${stats.matched} 条，补册数 ${stats.vFilled}、首发日 ${stats.dFilled} → ${path.relative(ROOT, OUT_FILE)}`);
+await writeFileAtomicStable(OUT_FILE, `${JSON.stringify({ generatedAt: new Date().toISOString(), stats, counts })}\n`);
+console.log(`RanobeDB 册数：目录 ${stats.catalog} 个系列（同名重复 ${duplicates} 条取较早 id），同名命中 ${stats.matched} 条，补册数 ${stats.vFilled}、首发日 ${stats.dFilled} → ${path.relative(ROOT, OUT_FILE)}`);
