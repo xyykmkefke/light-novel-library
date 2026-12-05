@@ -5,7 +5,8 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { initials } from './build-pinyin.mjs';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
+import { assertKnownFlags } from './args.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SEARCH_CACHE = path.join(ROOT, 'data', 'build', 'ranobedb-series');
@@ -14,7 +15,9 @@ const OUT_FILE = path.join(ROOT, 'data', 'ranobedb-volume-fixes.json');
 const BASE = 'https://ranobedb.org/api/v0';
 const UA = 'yuc-light-novel-list/1.0';
 const DELAY_MS = 1100;
-const DRY = process.argv.includes('--dry');
+// 拼错的 flag 直接退出；--dry=true 也按 dry 处理（args 白名单只认 = 左侧）
+assertKnownFlags(process.argv, ['--dry']);
+const DRY = process.argv.includes('--dry') || process.argv.includes('--dry=true');
 const VOLUME_ID_BASE = 810000000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,7 +58,8 @@ async function cachedFetch(url, file, key) {
       const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      await writeFileAtomic(file, JSON.stringify(data));
+      // dry 是只读演练：缓存也不能写，否则 --dry 仍会留下网络结果
+      if (!DRY) await writeFileAtomic(file, JSON.stringify(data));
       await sleep(DELAY_MS);
       return data;
     } catch (err) {
@@ -105,10 +109,11 @@ const targets = data.filter((x) => x.sv && !x.ver && /[\u3040-\u30ff]/.test(x.n 
 targets.sort((a, b) => (b.h || 0) - (a.h || 0));
 
 // 已生成的补卷保留下来，重复运行只做增量，避免目标已被补齐后被空结果覆盖
-let previous = {};
-try {
-  previous = JSON.parse(await readFile(OUT_FILE, 'utf8')).parents || {};
-} catch { /* 首次生成 */ }
+// 解析失败不能当「首次生成」：readJsonLedger 会把坏文件另存 .corrupt 再返回 null，
+// 旧写法直接覆盖会让历史补卷（当前 10 系列 / 22 卷）静默消失。
+const ledger = await readJsonLedger(OUT_FILE, null);
+const previous = ledger && ledger.parents && typeof ledger.parents === 'object' && !Array.isArray(ledger.parents)
+  ? ledger.parents : {};
 const parents = { ...previous };
 const unmatched = [];
 let added = 0;

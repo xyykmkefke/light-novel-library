@@ -134,9 +134,10 @@ for (let i = 0; i < targets.length; i += BATCH) {
     }
     if (t.data.d) {
       const jd = normalizeDate(t.data.d);
-      if (jd) {
-        if (!fields.jd) jdFilled += 1;
+      // 已有日期不覆盖：NDL 可能已经补到「YYYY-MM-DD」，用这里的月精度回写是降级
+      if (jd && !fields.jd) {
         fields.jd = jd;
+        jdFilled += 1;
       }
     }
     if (t.data.img) coverCount += 1;
