@@ -1,5 +1,5 @@
 // 为卷包补齐发售日与缺失封面：逐卷查 Bangumi 详情，候选写入 data/volume-fills.json
-// 用法：node scripts/enrich-volume-dates.mjs [--limit=8000] [--delay=900] [--concurrency=3]
+// 用法：node scripts/enrich-volume-dates.mjs [--limit=8000] [--delay=900] [--concurrency=3] [--refresh]
 // 只读查询；详情缓存复用 data/build/bgm-subject/，可中断续跑（已查过的 ID 记在 checked 里）。
 import { mkdir, readFile } from 'node:fs/promises';
 import { readJsonLedger, writeFileAtomic } from './lib/fs-atomic.mjs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
 // 参数白名单：拼错直接退出，不静默跑默认模式
-assertKnownFlags(process.argv, ['--limit','--delay','--concurrency']);
+assertKnownFlags(process.argv, ['--limit','--delay','--concurrency','--refresh'], ['--limit','--delay','--concurrency']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const VOLUME_FILE = path.join(ROOT, 'data', 'light-novels-volumes.js');
@@ -15,7 +15,6 @@ const CACHE_DIR = path.join(ROOT, 'data', 'build', 'bgm-subject');
 const OUT_FILE = path.join(ROOT, 'data', 'volume-fills.json');
 const BASE = 'https://bgmapi.anibt.net/v0/subjects';
 const UA = 'yuc-light-novel-list/1.0';
-const IMG_BASE_RE = /^https?:\/\/bgmimg\.anibt\.net\/r\/400\//;
 
 const arg = (name, fallback) => {
   const hit = process.argv.find((x) => x.startsWith(`--${name}=`));
@@ -24,6 +23,8 @@ const arg = (name, fallback) => {
 const LIMIT = Math.max(1, Number(arg('limit', 8000)) || 8000);
 const DELAY = Math.max(200, Number(arg('delay', 900)) || 900);
 const CONC = Math.max(1, Math.min(6, Number(arg('concurrency', 3)) || 3));
+// 新书发售日往往条目建立后才公布，需要能绕过详情缓存重查一次
+const REFRESH = process.argv.includes('--refresh');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,15 +64,19 @@ function pickInfo(info, keys) {
 function coverPath(url) {
   const s = String(url || '').trim();
   if (!s) return '';
-  if (s.includes('bgmimg.anibt.net')) return s.replace(IMG_BASE_RE, '').replace(/^https?:\/\/bgmimg\.anibt\.net\//, '');
-  return s;
+  // 统一抽成 pic/cover/...：/r/400/、/r/800/、协议相对或异域名都落到同一相对路径；
+  // 否则前端会对非 http 前缀再拼一次 /r/400/，变成 /r/400/r/800/... 直接 404。
+  const hit = s.match(/(?:^|\/)(pic\/cover\/[^?#]+)/);
+  return hit ? hit[1] : '';
 }
 
 async function fetchSubject(id) {
   const file = path.join(CACHE_DIR, `${id}.json`);
-  try {
-    return JSON.parse(await readFile(file, 'utf8'));
-  } catch { /* 继续查询 */ }
+  if (!REFRESH) {
+    try {
+      return JSON.parse(await readFile(file, 'utf8'));
+    } catch { /* 继续查询 */ }
+  }
   const url = `${BASE}/${id}`;
   let data = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -100,6 +105,9 @@ const volumes = parseArray(await readFile(VOLUME_FILE, 'utf8'), 'LN_VOLUMES');
 const prev = (await readJsonLedger(OUT_FILE, { fills: {}, checked: [] })) || { fills: {}, checked: [] };
 const fills = prev.fills && typeof prev.fills === 'object' ? prev.fills : {};
 const checked = new Set(Array.isArray(prev.checked) ? prev.checked : Object.keys(fills).map(String));
+// 卷包换版后 checked 会残留已删除的 ID（实测 8048 > 7983），每轮都带着长大
+const volumeIds = new Set(volumes.map((v) => String(v.i)));
+for (const id of [...checked]) if (!volumeIds.has(String(id))) checked.delete(id);
 
 const targets = volumes
   .filter((v) => !v.d)
@@ -140,7 +148,6 @@ async function worker() {
       console.log(`${v.n} 查询失败 ${err.message}`);
       continue;
     }
-    checked.add(String(v.i));
     stats.queried += 1;
     done += 1;
     if (!subject || typeof subject !== 'object') {
@@ -158,8 +165,14 @@ async function worker() {
         hit.img = img;
         stats.hitImg += 1;
       }
-      if (Object.keys(hit).length) fills[String(v.i)] = hit;
-      else stats.empty += 1;
+      if (Object.keys(hit).length) {
+        fills[String(v.i)] = hit;
+        // 只有拿到结果才记为已查：发售日往往条目建立后才公布，空结果若永久
+        // checked 就再也补不上；代价是每轮重查这一小批无数据条目。
+        checked.add(String(v.i));
+      } else {
+        stats.empty += 1;
+      }
     }
     // 每 500 条落一次账：账本里 checked(8k)+fills(8k) 每次都全量序列化，
     // 100 条一写会在长任务里放大成几十次 MB 级写盘；中断损失最多 500 条进度。

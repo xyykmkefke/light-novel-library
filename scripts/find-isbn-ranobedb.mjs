@@ -8,7 +8,7 @@ import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
 // 参数白名单：拼错直接退出，不静默跑默认模式
-assertKnownFlags(process.argv, ['--limit']);
+assertKnownFlags(process.argv, ['--limit'], ['--limit']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const EXTRA_FILE = path.join(ROOT, 'data', 'light-novels-extra.js');

@@ -32,6 +32,9 @@ const LIMIT = Math.max(1, Number(arg('limit', 500)) || 500);
 const MIN_VOLUMES = Math.max(2, Number(arg('min-volumes', 5)) || 5);
 const DELAY_MS = Math.max(300, Number(arg('delay', 1200)) || 1200);
 const MERGE = flag('merge');
+// 默认拒绝合并未跑完的分片：runShard 中途失败时 done 仍为 false，
+// 把残缺分片当最终结果发布会让 checked/命中率虚高且映射缺一大片。
+const ALLOW_PARTIAL = flag('allow-partial');
 // 首轮查不到时，用「去副标题 / 去括号 / 去シリーズ」的变体再查一次（只提高召回，匹配仍按原题判定）
 const FALLBACK = flag('fallback');
 
@@ -290,9 +293,12 @@ async function runShard() {
     try {
       record = await searchSubject(String(entry.n).trim());
     } catch (err) {
-      console.log(`  ! ${entry.n}：${err.message}`);
-      await writeFileAtomic(outFile, JSON.stringify({ ...state, updatedAt: new Date().toISOString() }, null, 1), 'utf8');
-      throw err;
+      // 单条持续失败不能拖死整片：记为未命中后继续，分片才能收敛到 done:true
+      console.log(`  ! ${entry.n}：${err.message}（本轮跳过）`);
+      bumpShardCounts(state, rid, null);
+      state.updatedAt = new Date().toISOString();
+      await writeFileAtomic(outFile, JSON.stringify(state, null, 1), 'utf8');
+      continue;
     }
     let hit = pickMatch(entry, record.candidates);
     if (!hit && FALLBACK) {
@@ -350,6 +356,14 @@ async function mergeShards() {
 
   for (const file of files) {
     const part = JSON.parse(await readFile(path.join(WORK_DIR, file), 'utf8'));
+    if (part.done !== true) {
+      const msg = `分片 ${file} 尚未跑完（done=${part.done}），不能用它合并最终结果`;
+      if (!ALLOW_PARTIAL) {
+        console.error(msg + '；确认要接受残缺结果请加 --allow-partial');
+        process.exit(2);
+      }
+      console.warn(msg + '（已按 --allow-partial 继续）');
+    }
     for (const [rid, hit] of Object.entries(part.results || {})) {
       // 分片数变过时同一个 rid 会出现在多个分片里，按 rid 去重
       if (seenRid.has(rid)) continue;
