@@ -100,9 +100,13 @@ let singleFilled = 0;
 let seriesFilled = 0;
 let matched = 0;
 const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
-// 每 20 条写回一次，长任务中断也不会丢掉已查到的 ISBN
+// 每 200 条写回一次（以前 20 条就全量序列化 700KB extra 包）；长任务中断也不会
+// 丢掉已查到的 ISBN。dirty 判断避免无变更时也重写。
+let dirty = false;
 async function flush() {
+  if (!dirty) return;
   await writeFileAtomic(EXTRA_FILE, header + `window.LN_EXTRA = ${JSON.stringify(extra)};\n`, 'utf8');
+  dirty = false;
 }
 
 for (let i = 0; i < targets.length; i += 1) {
@@ -118,22 +122,23 @@ for (let i = 0; i < targets.length; i += 1) {
   matched += 1;
   const base = norm(title);
   const fields = extra[String(item.i)] || (extra[String(item.i)] = {});
-  if (item.sv) delete fields.fisbn;
   if (!item.sv) {
     const hit = pickRelease(valid, base, false);
     if (hit) {
       fields.isbn = hit.isbn13;
       singleFilled += 1;
+      dirty = true;
     }
   } else {
     const hit = pickRelease(valid, base, true);
     if (hit) {
       fields.fisbn = hit.isbn13;
       seriesFilled += 1;
+      dirty = true;
     }
   }
   console.log(`进度 ${i + 1}/${targets.length}：${title} ${fields.isbn || fields.fisbn || '未匹配'}`);
-  if ((i + 1) % 20 === 0) await flush();
+  if ((i + 1) % 200 === 0) await flush();
 }
 
 await flush();

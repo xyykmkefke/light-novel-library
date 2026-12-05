@@ -251,6 +251,18 @@ async function loadTargets() {
     .slice(0, LIMIT);
 }
 
+// #bump-start
+// 增量维护 shard 计数：results 只增不减，--fallback 会重试 null 条目。
+function bumpShardCounts(state, rid, hit) {
+  const had = Object.prototype.hasOwnProperty.call(state.results, rid);
+  const wasHit = !!state.results[rid];
+  state.results[rid] = hit;
+  if (!had) state.checked = (Number(state.checked) || 0) + 1;
+  if (hit && !wasHit) state.matched = (Number(state.matched) || 0) + 1;
+  else if (!hit && wasHit) state.matched = Math.max(0, (Number(state.matched) || 0) - 1);
+}
+// #bump-end
+
 async function runShard() {
   await mkdir(CACHE_DIR, { recursive: true });
   const all = await loadTargets();
@@ -287,10 +299,8 @@ async function runShard() {
         if (altHit) { hit = { ...altHit, via: variant }; break; }
       }
     }
-    state.results[rid] = hit;
-    // 计数从 results 重算，--fallback 重试时不会重复累加
-    state.checked = Object.keys(state.results).length;
-    state.matched = Object.values(state.results).filter(Boolean).length;
+    // 增量计数（以前每条都全量 Object.keys/values，条目一多就是 O(n²)）
+    bumpShardCounts(state, rid, hit);
     state.updatedAt = new Date().toISOString();
     if (hit) {
       console.log(`  ${done}/${targets.length} ✓ ${entry.n} → ${hit.cn}（${hit.how}${hit.manga ? '，漫画版' : ''}${hit.via ? '，变体查询' : ''}，bgm ${hit.bgm}）`);
