@@ -4977,6 +4977,21 @@ await acquireBrowserLock({ label: 'ln-verify' });
       document.querySelector('.tab[data-tab="all"]').click();
       await wake(400);
       out.fresh = { hidden: hintEl().hidden, text: (hintEl().textContent || '').trim() };
+      // CSV / Markdown 不能在本页还原，导出它们不能算「已备份」
+      document.getElementById('exportCsv').click();
+      await wake(1200);
+      out.afterCsv = {
+        at: localStorage.getItem(BACKUP),
+        dirty: localStorage.getItem(DIRTY),
+        text: (hintEl().textContent || '').trim(),
+        toast: (document.getElementById('toast').textContent || '').trim(),
+      };
+      document.getElementById('exportMd').click();
+      await wake(600);
+      out.afterMd = {
+        at: localStorage.getItem(BACKUP),
+        text: (hintEl().textContent || '').trim(),
+      };
       // 真实导出一次 JSON 备份
       document.getElementById('exportBtn').click();
       await wake(600);
@@ -5011,6 +5026,11 @@ await acquireBrowserLock({ label: 'ln-verify' });
     })()`);
     check('备份提示按「未备份 / 上次备份 / 改动超阈值」三态切换',
       backupHint.fresh?.hidden === false && /尚未备份/.test(backupHint.fresh?.text || '') &&
+      // CSV / MD 导出后仍是「尚未备份」，且提示里说明不可还原
+      backupHint.afterCsv?.at == null && backupHint.afterCsv?.dirty == null &&
+      /尚未备份/.test(backupHint.afterCsv?.text || '') &&
+      /不计入备份/.test(backupHint.afterCsv?.toast || '') &&
+      backupHint.afterMd?.at == null && /尚未备份/.test(backupHint.afterMd?.text || '') &&
       !!backupHint.afterExport?.at && !backupHint.afterExport?.dirty &&
       /上次备份 \d+\/\d+/.test(backupHint.afterExport?.text || '') &&
       backupHint.dirtyNow === '5' &&
