@@ -1,7 +1,7 @@
 // 为轻小说数据补充拼音首字母字段 py，便于按首字母搜索。
 // 用法：node scripts/build-pinyin.mjs
 import { readFile } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { writeFileAtomicStable } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { pinyin } from 'pinyin-pro';
@@ -60,7 +60,10 @@ export async function addPinyin() {
   const all = JSON.parse(src.slice(open, close + 1));
   let changed = 0;
   all.forEach((x) => {
-    const py = initials(x.cn || x.n);
+    // 保留既有「首字母|全拼」里的全拼段：build-search-index 才是全拼生产者，
+    // 这里只重算首字母，整段覆盖会让 5010 条 pyf 包与核心对不上。
+    const full = String(x.py || '').split('|')[1] || '';
+    const py = [initials(x.cn || x.n), full].filter(Boolean).join('|');
     if (x.py !== py) {
       x.py = py;
       changed += 1;
@@ -70,7 +73,7 @@ export async function addPinyin() {
   const content = '// 由 scripts/fetch-books.mjs 生成，请勿手动修改\n' +
     `window.LN_META = ${JSON.stringify(meta)};\n` +
     `window.LN_DATA = ${JSON.stringify(all)};\n`;
-  await writeFileAtomic(FULL_FILE, content, 'utf8');
+  await writeFileAtomicStable(FULL_FILE, content);
   return { total: all.length, changed };
 }
 

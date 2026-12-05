@@ -229,7 +229,11 @@ data.forEach((x, idx) => {
 
   const d = String(x.d || '');
   if (d && !validDate(d)) issues.date.push(`${x.i}:${d}`);
-  if (x.s != null && (Number(x.s) < 0 || Number(x.s) > 10)) issues.score.push(`${x.i}:${x.s}`);
+  // Number("abc") 是 NaN，两个比较都为 false —— 非数字评分会静默通过。
+  if (x.s != null) {
+    const score = Number(x.s);
+    if (!Number.isFinite(score) || score < 0 || score > 10) issues.score.push(`${x.i}:${x.s}`);
+  }
   if (x.v != null && (!Number.isInteger(Number(x.v)) || Number(x.v) < 0)) issues.volumes.push(`${x.i}:${x.v}`);
   if (!String(x.cn || '').trim() && !String(x.n || '').trim()) issues.title.push(String(x.i));
   if (x.rt) issues.leak.push(String(x.i));
