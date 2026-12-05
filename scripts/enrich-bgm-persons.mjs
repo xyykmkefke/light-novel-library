@@ -52,6 +52,9 @@ async function fetchPersons(id) {
       const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
+      // 200 也可能是错误 envelope / 限流包装：非数组不能当成「没有人物数据」，
+      // 否则写空缓存 + checked 入账后，这个 id 以后永远不会再查。
+      if (!Array.isArray(data)) throw new Error('响应不是人物数组');
       break;
     } catch (err) {
       if (attempt === 3) throw err;
