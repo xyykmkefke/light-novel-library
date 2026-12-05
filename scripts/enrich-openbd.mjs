@@ -93,27 +93,49 @@ for (let i = 0; i < targets.length; i += BATCH) {
   const missing = [];
   for (const t of batch) {
     try {
-      t.data = JSON.parse(await readFile(cacheFile(t.isbn), 'utf8'));
+      const cached = JSON.parse(await readFile(cacheFile(t.isbn), 'utf8'));
+      // 旧版本把 null 也写进缓存：按缺失重查，别让历史负缓存永久生效
+      if (!cached || typeof cached !== 'object') throw new Error('empty cache');
+      t.data = cached;
     } catch {
       missing.push(t);
     }
   }
 
   if (missing.length) {
-    const data = await requestBatch(missing.map((x) => x.isbn));
+    // 同一 ISBN 常被多个条目共用（系列 id 与首卷 id 同 ISBN），必须去重后再请求；
+    // 返回结果也按 summary.isbn 建 Map 回填，不能按下标 —— 上游一旦去重/截断，
+    // 下标对齐就会把 A 书的记录写到 B 的 id 上。
+    const uniqueIsbns = [...new Set(missing.map((x) => x.isbn))];
+    const data = await requestBatch(uniqueIsbns);
     queried += missing.length;
-    for (let k = 0; k < missing.length; k += 1) {
-      const item = Array.isArray(data) ? data[k] : null;
+    // #openbd-map-start
+    const byIsbn = new Map();
+    if (Array.isArray(data)) {
+      data.forEach((item) => {
+        const key = toIsbn13(item && item.summary && item.summary.isbn);
+        if (key) byIsbn.set(key, item);
+      });
+    }
+    // 回退：部分响应缺 summary.isbn，仅在长度严格对齐时按下标取
+    const aligned = Array.isArray(data) && data.length === uniqueIsbns.length
+      ? new Map(uniqueIsbns.map((isbn, idx) => [isbn, data[idx]]))
+      : null;
+    // #openbd-map-end
+    for (const t of missing) {
+      const item = byIsbn.get(t.isbn) || (aligned ? aligned.get(t.isbn) : null);
       const summary = item?.summary || null;
       const record = summary ? {
-        isbn: summary.isbn || missing[k].isbn,
+        isbn: summary.isbn || t.isbn,
         line: cleanSeries(summary.series),
         pub: String(summary.publisher || '').trim(),
         d: normalizeDate(summary.pubdate),
         img: String(summary.cover || '').trim(),
       } : null;
-      missing[k].data = record;
-      await writeFileAtomic(cacheFile(missing[k].isbn), JSON.stringify(record), 'utf8');
+      t.data = record;
+      // 只有确实拿到记录才落缓存：JSON.stringify(null) 会被下次当成有效缓存，
+      // 该 ISBN 永远不再重试（负缓存没有过期时间）。
+      if (record) await writeFileAtomic(cacheFile(t.isbn), JSON.stringify(record), 'utf8');
     }
     await sleep(DELAY_MS);
   }

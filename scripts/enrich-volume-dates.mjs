@@ -161,7 +161,9 @@ async function worker() {
       if (Object.keys(hit).length) fills[String(v.i)] = hit;
       else stats.empty += 1;
     }
-    if (done % 100 === 0) {
+    // 每 500 条落一次账：账本里 checked(8k)+fills(8k) 每次都全量序列化，
+    // 100 条一写会在长任务里放大成几十次 MB 级写盘；中断损失最多 500 条进度。
+    if (done % 500 === 0) {
       await flush();
       console.log(`进度 ${done}/${targets.length}：日期 ${stats.hitDate} / 封面 ${stats.hitImg}`);
     }
