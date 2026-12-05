@@ -210,7 +210,10 @@ picked.sort((a, b) => (Number(b.c_start_date) || 0) - (Number(a.c_start_date) ||
 const entries = picked.map((s) => {
   const filename = s.book && s.book.image && s.book.image.filename;
   const cnHit = cnMatches[String(s.id)] || null;
-  const bangumiCn = cnHit && String(cnHit.cn || '').trim() ? String(cnHit.cn).trim() : '';
+  // 漫画改编的 Bangumi 中文名不等于小说译名（尤其 contain/near 类模糊匹配），
+  // 不能当小说中文名发布；只用明确的非漫画映射，缺失时回退 RanobeDB 官方中文。
+  const bangumiCn = cnHit && cnHit.manga !== true && String(cnHit.cn || '').trim()
+    ? String(cnHit.cn).trim() : '';
   const detail = details.get(Number(s.id)) || null;
   const ranobeCn = bangumiCn ? '' : pickChineseTitle(detail);
   const cn = bangumiCn || ranobeCn;

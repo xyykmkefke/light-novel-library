@@ -134,6 +134,9 @@ function pickMatch(entry, candidates) {
     if (rnYear && bgmYear && Math.abs(rnYear - bgmYear) > tol) continue;
 
     const { novel, manga, platform } = platformFlags(c);
+    // 漫画改编只在标题完全一致时才可参考；contain/near 这类模糊匹配下，
+    // 漫画版的译名/分卷名与小说不一定相同，不能当作小说中文名。
+    if (manga && !novel && rel !== 'exact') continue;
     const bgmVolumes = Number(c.volumes) || 0;
     const volumeOk = bgmVolumes && entry.v
       ? bgmVolumes >= Math.max(1, Math.floor(entry.v * 0.4)) && bgmVolumes <= Math.ceil(entry.v * 2.5)
