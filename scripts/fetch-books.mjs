@@ -144,6 +144,10 @@ function detectKind(item, tags, art, rawIllust) {
 }
 
 function slim(item) {
+  // 上游 id 会拼进 rel-<id>.json 的文件名与请求 URL；只接受正安全整数，
+  // 否则 "x/../../tmp/pwn" 这类值会让 writeFileAtomic 落到 build 目录之外。
+  const idNum = Number(item && item.id);
+  if (!Number.isSafeInteger(idNum) || idNum <= 0) return null;
   // rt 只写入分页缓存，便于以后调整题材映射时离线重算；不会进入 light-novels.js
   const tags = rawTagNames(item.meta_tags, item.tags);
   const volumes = Number(item.volumes);
@@ -156,7 +160,7 @@ function slim(item) {
     || nestedVersionValue(infobox, ['书系', '文库', 'レーベル', '丛书', '图书品牌']);
   const kind = detectKind(item, tags, art, rawIllust);
   const out = {
-    i: item.id,
+    i: idNum,
     n: item.name || '',
     cn: item.name_cn || '',
     d: item.date || '',
@@ -272,6 +276,7 @@ async function collectTag(tag, cachedPartitions, state) {
     ? cachedPartitions.map((p) => ({ ...p }))
     : PARTITIONS.map((p) => ({ ...p }));
   let fetched = 0;
+  let badIds = 0;
 
   while (queue.length) {
     const partition = queue.shift();
@@ -279,8 +284,15 @@ async function collectTag(tag, cachedPartitions, state) {
     let firstPage = null;
     if (total == null) {
       const first = await requestPage(partition, 0, tag.name);
-      total = Number(first.total) || 0;
-      firstPage = (Array.isArray(first.data) ? first.data : []).map(slim);
+      // HTTP 200 不代表 body 合法：代理/网关可能回 {}。以前 Number(undefined)||0 会把它
+      // 记成「该分区 0 条」，续跑再也不请求，数据永久缺失且无告警。
+      if (!first || !Number.isFinite(Number(first.total)) || Number(first.total) < 0 ||
+          !Array.isArray(first.data)) {
+        throw new Error(`[${tag.name}] 分区 ${partition.label} 返回结构异常：` +
+          JSON.stringify({ total: first && first.total, data: Array.isArray(first && first.data) }));
+      }
+      total = Number(first.total);
+      firstPage = first.data.map(slim).filter(Boolean);
       console.log(`[${tag.name}] 分区 ${partition.label}：${total} 条`);
     }
 
@@ -305,11 +317,16 @@ async function collectTag(tag, cachedPartitions, state) {
         page = JSON.parse(await readFile(cacheFile, 'utf8'));
       } else {
         const data = await requestPage(partition, offset, tag.name);
-        page = (Array.isArray(data.data) ? data.data : []).map(slim);
+        if (!data || !Array.isArray(data.data)) {
+          throw new Error(`[${tag.name}] 分区 ${partition.label} offset ${offset} 返回结构异常`);
+        }
+        page = data.data.map(slim).filter(Boolean);
         await writeFileAtomic(cacheFile, JSON.stringify(page), 'utf8');
       }
       for (const item of Array.isArray(page) ? page : []) {
         const id = String(item.i);
+        // 旧缓存里可能残留非法 id；rel-<id>.json 与请求 URL 都直接用它，必须挡住
+        if (!/^[1-9]\d*$/.test(id)) { badIds += 1; continue; }
         if (seen.has(id)) continue;
         seen.add(id);
         all.push(item);
@@ -322,6 +339,7 @@ async function collectTag(tag, cachedPartitions, state) {
     console.log(`[${tag.name}] 分区 ${partition.label} 完成，累计 ${all.length} 条`);
   }
 
+  if (badIds) console.warn(`[${tag.name}] 忽略 ${badIds} 条非法 id（非正整数）`);
   return { leaves, fetched };
 }
 

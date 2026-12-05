@@ -203,23 +203,37 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
       v = v.replace(/[\\u30A1-\\u30F6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
       return v;
     }
+    // 用独立 OpenCC 实例从**原文**转换，而不是复用产品 normalize：后者会先把
+    // 输入归一化，查询串与索引侧等价，断言会退化成「拿归一化标题搜自己」。
+    const Conv = (window.OpenCC && window.OpenCC.Converter)
+      ? window.OpenCC.Converter({ from: 'tw', to: 'cn' })
+      : null;
     let tested = 0, hit = 0; const miss = [];
+    let firstQ = '';
     for (const id of ids) {
       const it = A.item(id);
       if (!it) continue;
       const src = String(it.cn || it.n || '');
       if (!src) continue;
-      const simplified = A.normalize(src);
+      const simplified = Conv ? String(Conv(src)) : '';
+      if (!simplified) continue;
       if (simplified === foldNoT2(src)) continue;   // 差异不来自繁简，跳过
+      if (!firstQ) firstQ = simplified;
       tested += 1;
       const found = A.find(simplified);
       if (found.includes(id)) hit += 1;
       else if (miss.length < 10) miss.push({ id, src, q: simplified });
     }
-    return { tested, hit, miss };
+    // 负向对照：把转换结果末字替换成生僻字后必须 0 命中（证明搜索不是 match-all）
+    const negativeZero = firstQ ? A.find(firstQ.slice(0, -1) + '锟').length === 0 : null;
+    return { tested, hit, miss, negativeZero };
   })()`);
   recordCoverage('简体写法可命中繁体书名', simplReport,
     '全库无「含繁体字且 t2cn 确实改动」的用例 —— 繁简表可能未就绪');
+  // 映射正确性无法只靠正向命中证明：再加一条负向对照，避免「搜什么都命中」也全绿。
+  record('繁简转换负向对照（污染字必须 0 命中）',
+    simplReport.negativeZero === true,
+    JSON.stringify({ negativeZero: simplReport.negativeZero }), []);
 
   // ============ 2. 全角 → 半角 全量 ============
   section('全角折半（全量逐条）');
