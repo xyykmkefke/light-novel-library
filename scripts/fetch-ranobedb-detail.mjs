@@ -59,12 +59,14 @@ async function fetchSeries(id) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
       if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      // 404 是永久失败（系列已删除）：重试 4 次没意义，更不能让整片中止
+      if (res.status === 404) throw Object.assign(new Error('HTTP 404'), { permanent: true });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (!json || !json.series) throw new Error('响应缺少 series');
       return trim(json.series);
     } catch (err) {
-      if (attempt === 4) throw new Error(`抓取失败 ${id}：${err.message}`);
+      if (err.permanent || attempt === 4) throw new Error(`抓取失败 ${id}：${err.message}`);
       await sleep(attempt * 2500);
     }
   }
@@ -85,6 +87,7 @@ console.log(`分片 ${SHARD}/${SHARDS}：目标 ${targets.length} 个系列（�
 let done = 0;
 let fetched = 0;
 let skipped = 0;
+const failedIds = [];
 for (const id of targets) {
   done += 1;
   const file = path.join(CACHE_DIR, `${id}.json`);
@@ -94,11 +97,24 @@ for (const id of targets) {
     skipped += 1;
     continue;
   }
-  const record = await fetchSeries(id);
+  let record;
+  try {
+    record = await fetchSeries(id);
+  } catch (err) {
+    // 单个 id 失败不该拖死整片：记下来继续后面的，结尾统一汇总并以非零码退出
+    failedIds.push(id);
+    console.warn(`  跳过 ${id}：${err.message}`);
+    await sleep(DELAY_MS);
+    continue;
+  }
   await writeFileAtomic(file, JSON.stringify(record));
   fetched += 1;
   if (done % 100 === 0) console.log(`  进度 ${done}/${targets.length}（新抓 ${fetched}，跳过 ${skipped}）`);
   await sleep(DELAY_MS);
 }
 
-console.log(`分片 ${SHARD} 完成：新抓 ${fetched}，缓存命中 ${skipped}，合计 ${targets.length}`);
+console.log(`分片 ${SHARD} 完成：新抓 ${fetched}，缓存命中 ${skipped}，失败 ${failedIds.length}，合计 ${targets.length}`);
+if (failedIds.length) {
+  console.warn(`  失败 id：${failedIds.slice(0, 20).join(', ')}${failedIds.length > 20 ? ' …' : ''}`);
+  process.exitCode = 1;
+}

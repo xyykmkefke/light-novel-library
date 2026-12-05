@@ -75,13 +75,17 @@ async function cachedGet(key, url) {
   let xml = '';
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const args = ['-sS', '--max-time', '30', '-A', UA];
+      const args = ['-fsS', '--max-time', '30', '-A', UA];
       if (PROXY) args.push('-x', PROXY);
       args.push(url);
       const { stdout } = await execFileAsync('curl', args, { maxBuffer: 8 * 1024 * 1024 });
       xml = stdout;
       if (/Too Many Requests|同時アクセス/.test(xml)) throw new Error('rate limited');
-      if (!/<rss|<feed|<html/.test(xml)) throw new Error('unexpected response');
+      // NDL API 正常只回 RSS/Atom。HTML 错误页哪怕 HTTP 200（代理拦截页、维护页）也必须
+      // 当失败：写进缓存后 cachedGet 会一直命中这个空结果，该 ISBN/标题永久漏抓。
+      if (/<html[\s>]/i.test(xml) || !/<rss[\s>]|<feed[\s>]/i.test(xml)) {
+        throw new Error('unexpected response');
+      }
       break;
     } catch (err) {
       if (attempt === 3) throw err;
