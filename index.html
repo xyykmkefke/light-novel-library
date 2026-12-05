@@ -4403,10 +4403,15 @@
   var toastTimer = null;
 
   // 坏数据不能静默变空表后被下一次保存覆盖：先把原文另存到 <key>.corrupt 再退回空。
+  // 同时点亮存储横幅：只写 console.warn 的话用户完全看不到，下一次保存就把坏原文
+  // 变成合法空表，之后再导出「备份」得到的也是空数据。
+  var storeCorrupt = Object.create(null);
   function stashCorrupt(key, raw) {
     if (!raw) return;
     try { localStorage.setItem(key + '.corrupt', raw); } catch (e) { /* 存不下就算了 */ }
+    storeCorrupt[key] = true;
     console.warn('[store] ' + key + ' 内容损坏，原文已另存到 ' + key + '.corrupt');
+    renderStoreWarn();
   }
   // 纯函数：合法对象返回对象，数组/非对象/解析失败返回 null（调用方据此告警并回退）。
   // #store-decode-start
@@ -4614,6 +4619,7 @@
   // 反向也要做：磁盘墓碑比本页条目的更新时间更晚时，说明另一端删了，本页跟着删。
   //
   // 返回 true 表示内存被改动过，调用方据此决定是否要重绘。
+  // #adopt-start
   function adoptForeignState() {
     var raw;
     try {
@@ -4639,10 +4645,36 @@
     }
     if (!diskDeleted || typeof diskDeleted !== 'object') diskDeleted = {};
     var changed = false;
-    // ① 另一端新增的条目
+    // ① 另一端新增的条目 / 已有条目的更新字段
     Object.keys(disk).forEach(function (id) {
       if (!/^\d+$/.test(id)) return;
-      if (myMap[id]) return;        // 本页已有 → 以内存为准
+      var diskEntry = normalizeEntry(disk[id]);
+      if (myMap[id]) {
+        // 已有条目不能整条丢给磁盘（本页刚改的状态会被吞），但另一个标签页
+        // 改的如果是**别的字段**，必须按各自时间戳并回来：
+        //   A 页打分/写书评 → rvU；B 页改格式/藏书 → mu；状态/进度 → u
+        // 以前这里直接 return，B 页保存时把 A 的评分书评整条冲掉。
+        var local = myMap[id];
+        if (diskEntry) {
+          var picked = false;
+          if (Number(diskEntry.rvU) > Number(local.rvU)) {
+            local.r = diskEntry.r; local.rv = diskEntry.rv; local.nt = diskEntry.nt;
+            local.rvU = diskEntry.rvU;
+            picked = true;
+          }
+          if (Number(diskEntry.mu) > Number(local.mu)) {
+            local.fm = diskEntry.fm; local.ow = diskEntry.ow; local.mu = diskEntry.mu;
+            picked = true;
+          }
+          if (Number(diskEntry.u) > Number(local.u)) {
+            local.s = diskEntry.s; local.vol = diskEntry.vol; local.f = diskEntry.f;
+            local.u = diskEntry.u;
+            picked = true;
+          }
+          if (picked) changed = true;
+        }
+        return;
+      }
       // 本页刚删 → 不复活。
       // 注意这行在实战里通常是**冗余**的：markDeleted 内部会立刻 persistDeleted，
       // 墓碑先一步写到磁盘，于是上面的 diskDeleted 判断已经挡住了。
@@ -4671,6 +4703,7 @@
     });
     return changed;
   }
+  // #adopt-end
 
   function saveMine(opts) {
     try {
@@ -4739,17 +4772,43 @@
     return out;
   };
 
+  // 存储横幅统一从这里渲染：损坏的旧数据（storeCorrupt）优先于「本次写失败」。
+  // 损坏是一次性的历史事实，写成功也不能把它悄悄撤掉 —— 用户需要先导出备份。
+  function storeLabel(key) {
+    if (key === STORAGE_KEY) return '收藏';
+    if (key === META_KEY) return '本地纠错';
+    if (key === DRAFT_KEY) return '草稿';
+    return key;
+  }
+
+  function renderStoreWarn() {
+    var el = document.getElementById('storageWarn');
+    if (!el) return;
+    var corrupt = Object.keys(storeCorrupt || {});
+    if (corrupt.length) {
+      el.textContent = '本地数据有损坏（' + corrupt.map(storeLabel).join('、') +
+        '），原文已另存为 <键名>.corrupt。请先导出 JSON 备份再继续，避免空表被保存覆盖。';
+      el.hidden = false;
+      return;
+    }
+    var failed = Object.keys(storeFailed);
+    if (!failed.length) {
+      el.hidden = true;
+      el.textContent = '当前浏览器禁用了本地存储，加入的书目只在本次打开期间有效。请切到「我的阅读」用「导出备份」保存结果。';
+      return;
+    }
+    var quota = failed.some(function (k) { return storeFailed[k] === 'quota'; });
+    el.textContent = quota
+      ? '浏览器本地存储已满，有改动没能保存，刷新后会丢失。请先导出备份，再清理不需要的收藏或清空本站数据。'
+      : '当前浏览器禁用了本地存储，新的改动只在本次打开期间有效。请切到「我的阅读」用「导出备份」保存结果。';
+    el.hidden = false;
+  }
+
   function reportStoreFailure(e, key) {
     var quota = isQuotaError(e);
     var k = key || 'unknown';
     storeFailed[k] = quota ? 'quota' : 'blocked';
-    var el = document.getElementById('storageWarn');
-    if (el) {
-      el.textContent = quota
-        ? '浏览器本地存储已满，有改动没能保存，刷新后会丢失。请先导出备份，再清理不需要的收藏或清空本站数据。'
-        : '当前浏览器禁用了本地存储，新的改动只在本次打开期间有效。请切到「我的阅读」用「导出备份」保存结果。';
-      el.hidden = false;
-    }
+    renderStoreWarn();
     // toast 全局只弹一次：存储满时一次操作常会连写两三个 key（收藏 + 墓碑），
     // 每个都弹一遍会刷屏，反而让人以为出了更大的问题。
     if (!storeToasted) {
@@ -4769,12 +4828,7 @@
     var k = key || 'unknown';
     if (!storeFailed[k]) return;
     delete storeFailed[k];
-    if (Object.keys(storeFailed).length) return;
-    var el = document.getElementById('storageWarn');
-    if (el) {
-      el.hidden = true;
-      el.textContent = '当前浏览器禁用了本地存储，加入的书目只在本次打开期间有效。请切到「我的阅读」用「导出备份」保存结果。';
-    }
+    renderStoreWarn();
   }
 
   function toast(msg, action) {
@@ -9931,10 +9985,12 @@
       return r.map(csvCell).join(',');
     }).join('\r\n');
     download('我的轻小说-' + stamp() + '.csv', csv, 'text/csv;charset=utf-8');
-    markBackup();
+    // CSV 不能在本页导入还原（只有 JSON 能），不能算「已备份」把改动计数清零：
+    // 用户会以为数据安全了，实际连条目 ID 对应的进度都没有可回灌的结构。
     toast('已导出 CSV：' + (rows.length - 1) + ' 本' +
       (csvMissing ? '（另有 ' + csvMissing + ' 本缺书目信息，未列出；JSON 导出含全部记录）' : '') +
-      (degraded ? '（作者/出版社等字段未加载，相关列为空）' : ''));
+      (degraded ? '（作者/出版社等字段未加载，相关列为空）' : '') +
+      '；CSV 不可还原，不计入备份');
   }
 
   $('exportMd').addEventListener('click', function () {
@@ -9985,9 +10041,10 @@
         '（多为云同步保留的旧 ID），未能列出。完整记录见 JSON 导出。');
     }
     download('我的轻小说-' + stamp() + '.md', lines.join('\n'), 'text/markdown;charset=utf-8');
-    markBackup();
+    // 同 CSV：Markdown 只适合阅读/分享，不能还原，记账会骗人
     toast('已导出 Markdown：' + ids.length + ' 本' +
-      (degraded ? '（字段包未加载，个别列可能为空）' : ''));
+      (degraded ? '（字段包未加载，个别列可能为空）' : '') +
+      '；Markdown 不可还原，不计入备份');
   }
 
   // 导入 JSON 合并到已有条目：保留本地状态与加入时间，进度取较大值，书评只在本地为空时补入。

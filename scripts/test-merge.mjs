@@ -66,6 +66,20 @@ const normalizeEntry = new Function(
   `${html.slice(entryStart, entryEnd)}\nreturn normalizeEntry;`,
 )(STATUS, FORMATS, hasOwn);
 
+// 跨标签页对齐磁盘：已有条目要按字段时间戳合并，不能整条跳过。
+const adStart = html.indexOf('// #adopt-start');
+const adEnd = html.indexOf('// #adopt-end');
+if (adStart < 0 || adEnd < 0) {
+  console.error('未在 index.html 找到 adoptForeignState 标记');
+  process.exit(1);
+}
+const adoptFactory = new Function(
+  'myMap', 'myDeleted', 'normalizeEntry', 'STORAGE_KEY', 'DEL_KEY', 'localStorage',
+  `${html.slice(adStart, adEnd)}\nreturn adoptForeignState;`,
+);
+const adoptForeignState = (mine, del, storage) =>
+  adoptFactory(mine, del, normalizeEntry, 'K', 'D', storage)();
+
 // 墓碑合并：多标签页各删一本时，不能整表覆盖掉对方的墓碑。
 const dmStart = html.indexOf('// #del-merge-start');
 const dmEnd = html.indexOf('// #del-merge-end');
@@ -546,6 +560,26 @@ test('坏存储读回拒绝数组与坏 JSON，合法对象照常返回', () => 
   assert(parseStoreObject('{"1":') === null, '坏 JSON 应被拒绝');
   assert(parseStoreObject('null') === null, 'null 应被拒绝');
   assert(parseStoreObject('{"1":{"s":"done"}}')['1'].s === 'done', '合法对象应返回');
+});
+
+test('跨标签页按字段合并：磁盘较新的评分/格式/进度不丢，本页较新的保留', () => {
+  const storage = (mine, del) => ({
+    getItem: (k) => (k === 'K' ? JSON.stringify(mine) : (k === 'D' ? JSON.stringify(del) : null)),
+  });
+  const base = { s: 'want', t: 1, vol: 2, u: 200, f: 0, r: 1, rv: 'B 的短评', nt: '', rvU: 100, fm: '', ow: 0, mu: 0 };
+  // A 页刚打分/写书评（rvU 较新）并标了格式，B 页只改过状态（u 较新）
+  const local = { 1: { ...base } };
+  const disk = { 1: { s: 'doing', t: 1, vol: 2, u: 100, f: 0, r: 9, rv: 'A 新短评', nt: 'A 笔记', rvU: 300, fm: 'ebook', ow: 1, mu: 250 } };
+  assert(adoptForeignState(local, {}, storage(disk, {})) === true, '应报告有合并');
+  assert(local['1'].r === 9 && local['1'].rv === 'A 新短评', '磁盘较新的书评应并入，实际 ' + JSON.stringify(local['1']));
+  assert(local['1'].fm === 'ebook' && local['1'].ow === 1 && local['1'].mu === 250, '磁盘较新的格式/藏书应并入');
+  assert(local['1'].s === 'want' && local['1'].u === 200, '本页较新的状态不能被磁盘旧值覆盖');
+  // 反向：本页书评更新，磁盘旧书评不能盖回来
+  const local2 = { 1: { ...base, rvU: 500, rv: 'B 最新短评', r: 7 } };
+  const disk2 = { 1: { s: 'done', t: 1, vol: 2, u: 100, f: 0, r: 3, rv: 'A 旧短评', nt: '', rvU: 50, fm: '', ow: 0, mu: 0 } };
+  adoptForeignState(local2, {}, storage(disk2, {}));
+  assert(local2['1'].r === 7 && local2['1'].rv === 'B 最新短评', '本页较新书评应保留');
+  assert(local2['1'].s === 'want', '本页较新状态应保留');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
