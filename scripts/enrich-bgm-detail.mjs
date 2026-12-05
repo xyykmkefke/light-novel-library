@@ -118,6 +118,14 @@ const missing = {
   cover: (x) => !val(x.img),
 };
 
+// --fields 拼错时 missing[f] 是 undefined，targets 会静默变空、退出码 0，
+// 看起来像「本轮补全成功」。与 flag 白名单一样，直接报可用值并以 2 退出。
+const badFields = FIELDS.filter((f) => !Object.prototype.hasOwnProperty.call(missing, f));
+if (badFields.length) {
+  console.error(`未知字段：${badFields.join(', ')}；可用：${Object.keys(missing).join(', ')}`);
+  process.exit(2);
+}
+
 const targets = data
   .filter((x) => (ALL || !x.gn) && FIELDS.some((f) => missing[f] && missing[f](x)))
   .sort((a, b) => (b.h || 0) - (a.h || 0))
@@ -183,7 +191,9 @@ for (let i = 0; i < targets.length; i += 1) {
     const img = coverPath(subject.images && subject.images.common);
     if (img) { got.cover = img; stats.cover.filled += 1; }
   }
-  if (Object.keys(got).length) fills[String(x.i)] = got;
+  // 与旧候选合并而不是整体替换：本轮可能只查 date，上一轮已固化的 author
+// 不能因为这次只补到日期就被无声删掉。
+  if (Object.keys(got).length) fills[String(x.i)] = { ...(fills[String(x.i)] || {}), ...got };
   if ((i + 1) % 20 === 0) {
     await writeFileAtomic(OUT_FILE, JSON.stringify({ generatedAt: new Date().toISOString(), checked: i + 1, stats, datePrecision, fills }, null, 0), 'utf8');
     console.log(`进度 ${i + 1}/${targets.length}：已补 ${Object.keys(fills).length} 条`);
