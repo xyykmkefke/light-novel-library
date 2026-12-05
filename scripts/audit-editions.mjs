@@ -37,11 +37,18 @@ const duplicates = [...groups.values()].filter((list) => list.length > 1)
 const splits = [];
 for (const parent of core.filter((x) => x.sv && Array.isArray(x.ch))) {
   const books = parent.ch.map((id) => all.get(String(id))).filter(Boolean);
-  const split = books.filter((b) => SPLIT_RE.test(b.cn || b.n));
+  // cn 与 n 要分别判：中文名常写「(后篇)」（简体、无「編」），日文原名才是「(後編)」。
+  // 只看 cn 会把这类拆分卷漏掉，拆分系列/卷数被少算。
+  const split = [];
+  books.forEach((b) => {
+    const src = SPLIT_RE.test(String(b.cn || '')) ? String(b.cn)
+      : (SPLIT_RE.test(String(b.n || '')) ? String(b.n) : '');
+    if (src) split.push({ b, src });
+  });
   if (split.length < 2) continue;
   const bases = new Map();
-  split.forEach((b) => {
-    const base = String(b.cn || b.n).replace(SPLIT_RE, '').replace(/\s+/g, ' ').trim();
+  split.forEach(({ b, src }) => {
+    const base = src.replace(SPLIT_RE, '').replace(/\s+/g, ' ').trim();
     if (!bases.has(base)) bases.set(base, []);
     bases.get(base).push(b);
   });

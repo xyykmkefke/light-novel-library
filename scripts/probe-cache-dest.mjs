@@ -5,12 +5,11 @@
 // 恒为空串，读回自然也空 —— 这只能证明「构造的 Request 没有该字段」，
 // 不能证明 Cache API 丢了真实 img/script 请求的 destination。要证明后者需让
 // 页面发起真实 <img>/<script> 请求经 SW 落缓存后再读回（见 backlog）。
-import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
-import { killBrowserTree } from './lib/browser.mjs';
+import { killBrowserTree, launchBrowser } from './lib/browser.mjs';
 
 const ROOT = process.cwd();
 const MIME = {
@@ -71,13 +70,13 @@ async function main() {
   let ws = null;
   try {
 await acquireBrowserLock({ label: 'ln-probe-cache-dest' });
-    child = spawn(findBrowser(), [
-      '--headless=new', '--disable-gpu', '--no-first-run', '--disable-extensions',
-      '--disable-component-extensions-with-background-pages',
-      `--remote-debugging-port=${cdpPort}`,
-      `--user-data-dir=${profileDir}`,
-      `http://127.0.0.1:${port}/`,
-    ], { stdio: 'ignore' });
+    // 走 launchBrowser：它会登记到 spawned 里，Ctrl-C/异常时 killSpawnedBrowsers
+    // 才能杀到真正在跑的浏览器（直接 spawn 的 launcher pid 会失效）。
+    child = launchBrowser(findBrowser(), {
+      cdpPort,
+      profile: profileDir,
+      url: `http://127.0.0.1:${port}/`,
+    });
 
     let page = null;
     for (let i = 0; i < 80; i += 1) {

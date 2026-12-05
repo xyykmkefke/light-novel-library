@@ -12,13 +12,15 @@ let server = null;
 function tryListen() {
   return new Promise((resolve) => {
     const s = net.createServer();
-    s.once('error', () => resolve(null));
+    // 只有 EADDRINUSE 才是「另一轮占用」。EACCES / Windows 排除端口段等错误
+    // 继续排队只会白等满 10 分钟，最后给出误导性结论；这类错误必须立刻抛出。
+    s.once('error', (err) => resolve({ server: null, code: (err && err.code) || 'UNKNOWN' }));
     s.listen(LOCK_PORT, '127.0.0.1', () => {
       s.removeAllListeners('error');
       // unref：监听端口不参与事件循环保活，脚本跑完能正常退出（端口随进程退出自动释放）。
       // 少了这一行，verify 跑完会挂在那里不退，锁永远不放，其它仓的验收排到超时。
       s.unref();
-      resolve(s);
+      resolve({ server: s, code: null });
     });
   });
 }
@@ -28,11 +30,14 @@ export async function acquireBrowserLock({ waitMs = 600000, pollMs = 2000, label
   const deadline = Date.now() + waitMs;
   let announced = false;
   for (;;) {
-    const s = await tryListen();
-    if (s) {
-      server = s;
+    const r = await tryListen();
+    if (r.server) {
+      server = r.server;
       if (announced) console.log(`[browser-lock]${label ? ' ' + label : ''} 拿到浏览器锁，继续`);
       return;
+    }
+    if (r.code !== 'EADDRINUSE') {
+      throw new Error(`[browser-lock] 无法监听 ${LOCK_PORT}：${r.code}（不是端口占用，检查权限/端口排除范围）`);
     }
     if (Date.now() >= deadline) {
       throw new Error(`[browser-lock] 等待浏览器锁超时（${Math.round(waitMs / 1000)}s）：另一轮验收仍在占用浏览器`);
