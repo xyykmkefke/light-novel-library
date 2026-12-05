@@ -3331,6 +3331,9 @@
 
   // ---- 本地纠错与别名：只存本机，随 JSON 备份与 Gist 同步走，不改上游数据 ----
   var META_KEY = 'yuc_ln_meta_v1';
+  // 纠错删除墓碑：本机存一份并随 payload/导出同步，否则 A 页「恢复上游」后，
+  // B 页下次同步仍带着旧纠错，按 u 比新又把它写回来（删除永远传不出去）。
+  var META_DEL_KEY = 'yuc_ln_meta_deleted_v1';
 
   // #meta-core-start
   var META_FIELDS = ['cn', 'n', 'au', 'il', 'pub', 'line', 'd'];
@@ -3411,10 +3414,54 @@
   }
   // #meta-core-end
 
+  // 合并删除墓碑（远端 payload / 导入备份）：墓碑较新则删掉本地记录。
+  // 必须在 mergeMetaState 之后调用：先把远端记录并进来，再由墓碑清掉。
+  // #meta-del-start
+  function mergeMetaDeleted(remoteDeleted, stats) {
+    if (!remoteDeleted || typeof remoteDeleted !== 'object' || Array.isArray(remoteDeleted)) return 0;
+    var changed = 0;
+    Object.keys(remoteDeleted).forEach(function (id) {
+      if (!/^\d+$/.test(id)) return;
+      var ts = Number(remoteDeleted[id]) || 0;
+      if (!ts) return;
+      if (ts > (Number(metaDeleted[id]) || 0)) {
+        metaDeleted[id] = ts;
+        changed += 1;
+      }
+      var rec = metaMap[id];
+      if (rec && ts >= (Number(rec.u) || 0)) {
+        delete metaMap[id];
+        changed += 1;
+        if (stats) stats.meta = (stats.meta || 0) + 1;
+      }
+    });
+    return changed;
+  }
+  // #meta-del-end
+
   var metaMap = loadMetaStore();
   // 本页在启动后删除过的纠错记录（id → 删除时刻）。persistMeta 读改写时用它
   // 阻止「磁盘上还留着的旧记录」被合并回来（恢复上游后刷新又出现）。
-  var metaDeleted = {};
+  var metaDeleted = loadMetaDeletedStore();
+
+  // 删除墓碑同样要能续存：只放内存的话刷新即忘，云同步也带不出去
+  function loadMetaDeletedStore() {
+    try {
+      var raw = localStorage.getItem(META_DEL_KEY);
+      if (!raw) return {};
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      var out = {};
+      Object.keys(parsed).forEach(function (id) {
+        if (!/^\d+$/.test(id)) return;
+        var ts = Number(parsed[id]) || 0;
+        if (ts > 0) out[id] = ts;
+      });
+      return out;
+    } catch (e) {
+      return {};
+    }
+  }
 
   function loadMetaStore() {
     try {
@@ -3470,10 +3517,25 @@
         var raw = JSON.parse(localStorage.getItem(META_KEY) || '{}');
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) disk = raw;
       } catch (e) { disk = {}; }
+      // 墓碑也要读改写合并：另一个标签页刚删的纠错，本页整表写回时不能复活
+      var diskDeleted = {};
+      try {
+        var dRaw = JSON.parse(localStorage.getItem(META_DEL_KEY) || '{}');
+        if (dRaw && typeof dRaw === 'object' && !Array.isArray(dRaw)) diskDeleted = dRaw;
+      } catch (e) { diskDeleted = {}; }
+      metaDeleted = mergeDeletedStores(metaDeleted, diskDeleted);
       metaMap = mergeMetaWithDisk(metaMap, disk, metaDeleted);
+      // 记录比墓碑新 = 删除后又被重新保存/编辑过，墓碑作废（否则下次同步又删掉）
+      Object.keys(metaDeleted).forEach(function (id) {
+        var rec = metaMap[id];
+        if (rec && (Number(rec.u) || 0) > (Number(metaDeleted[id]) || 0)) delete metaDeleted[id];
+      });
       if (!Object.keys(metaMap).length) localStorage.removeItem(META_KEY);
       else localStorage.setItem(META_KEY, JSON.stringify(metaMap));
+      if (!Object.keys(metaDeleted).length) localStorage.removeItem(META_DEL_KEY);
+      else localStorage.setItem(META_DEL_KEY, JSON.stringify(metaDeleted));
       clearStoreFailure(META_KEY);
+      clearStoreFailure(META_DEL_KEY);
       return true;
     } catch (e) {
       // 原来这里是 `catch (e) { /* 隐私模式下忽略 */ }` —— 静默吞掉。
@@ -9937,7 +9999,9 @@
       exportedAt: new Date().toISOString(),
       items: ids,
       // 本地纠错与别名单独一节：旧版本导入时会忽略，不影响收藏记录
-      meta: metaMap
+      meta: metaMap,
+      // 删除墓碑：不带的话「恢复上游」在另一台设备/备份里无从表达
+      metaDeleted: metaDeleted
     };
     download('我的轻小说-' + stamp() + '.json', JSON.stringify(payload, null, 2), 'application/json');
     markBackup();
@@ -10159,7 +10223,11 @@
         var metaAdded = (!Array.isArray(parsed) && parsed && parsed.meta)
           ? mergeMetaState(metaMap, parsed.meta)
           : 0;
-        if (metaAdded) {
+        // 墓碑随后应用：旧备份里没有这一节 = 不删任何东西，兼容旧文件
+        var metaDelAdded = (!Array.isArray(parsed) && parsed && parsed.metaDeleted)
+          ? mergeMetaDeleted(parsed.metaDeleted)
+          : 0;
+        if (metaAdded || metaDelAdded) {
           persistMeta();
           applyAllMeta();
         }
@@ -10548,7 +10616,8 @@
         };
       }),
       deleted: myDeleted,
-      meta: metaMap
+      meta: metaMap,
+      metaDeleted: metaDeleted
     };
   }
 
@@ -10679,10 +10748,12 @@
     }, stats);
     // 本地纠错按条目更新时间取新，与收藏记录一样参与双向合并
     var metaChanged = mergeMetaState(metaMap, remote && remote.meta, stats);
-    if (metaChanged) {
+    // 墓碑必须在记录合并之后应用：远端刚并进来的旧记录要能被删除覆盖
+    var metaDelChanged = mergeMetaDeleted(remote && remote.metaDeleted, stats);
+    if (metaChanged || metaDelChanged) {
       persistMeta();
       applyAllMeta();
-      changed += metaChanged;
+      changed += metaChanged + metaDelChanged;
     }
     persistDeleted();
     return changed;

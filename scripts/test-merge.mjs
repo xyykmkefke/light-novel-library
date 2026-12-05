@@ -31,6 +31,18 @@ const { mergeMetaState, sanitizeMeta } = new Function(
   `${metaSource}\nreturn { mergeMetaState, sanitizeMeta };`,
 )();
 
+// 纠错删除墓碑：远端墓碑较新要删本地记录，且重存后的新记录不能被旧墓碑删掉。
+const mdStart = html.indexOf('// #meta-del-start');
+const mdEnd = html.indexOf('// #meta-del-end');
+if (mdStart < 0 || mdEnd < 0) {
+  console.error('未在 index.html 找到纠错墓碑合并标记');
+  process.exit(1);
+}
+const metaDelFactory = new Function(
+  'metaMap', 'metaDeleted',
+  `${html.slice(mdStart, mdEnd)}\nreturn mergeMetaDeleted;`,
+);
+
 // 索引重试目标：纯函数，抽出来单测「拉丁查询不能只重拉 au」。
 const idxStart = html.indexOf('// #idx-retry-start');
 const idxEnd = html.indexOf('// #idx-retry-end');
@@ -580,6 +592,21 @@ test('跨标签页按字段合并：磁盘较新的评分/格式/进度不丢，
   adoptForeignState(local2, {}, storage(disk2, {}));
   assert(local2['1'].r === 7 && local2['1'].rv === 'B 最新短评', '本页较新书评应保留');
   assert(local2['1'].s === 'want', '本页较新状态应保留');
+});
+
+test('纠错删除墓碑：远端墓碑删旧记录，重存的新记录不被旧墓碑误删', () => {
+  const map = { 1: { u: 100, cn: '旧纠错' }, 2: { u: 500, cn: '较新纠错' } };
+  const del = {};
+  const fn = metaDelFactory(map, del);
+  fn({ 1: 200, 2: 100 });
+  assert(!map['1'], '墓碑晚于记录应删除');
+  assert(!!map['2'], '记录晚于墓碑应保留');
+  assert(del['1'] === 200 && del['2'] === 100, '墓碑应并入并取较大值');
+  // 用户删除后又重新保存（u 更新）：新墓碑不能把它删掉
+  map['1'] = { u: 400, cn: '重新保存' };
+  fn({ 1: 300 });
+  assert(map['1'] && map['1'].cn === '重新保存', '重存记录不应被旧墓碑删掉');
+  assert(del['1'] === 300, '墓碑时间戳取较大值');
 });
 
 console.log(`\n${passed}/${passed + failed} 通过`);
