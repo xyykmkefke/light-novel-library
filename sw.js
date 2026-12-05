@@ -81,11 +81,15 @@ self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET') return;
 
-  // 封面等图片：缓存优先，命中直接返回，未命中走网络并写入缓存。
-  // 只缓存 IMG_RE 命中的封面主机：回收（trimImageCache）只统计这些键，
-  // 其它图片若也 cache.put 就永远不受 IMG_LIMIT 约束，配额满时可能挤掉 SHELL。
+  // 非封面图（SHELL 预缓存的图标、页面截图等）：不写新条目（回收只认封面），
+  // 但必须走缓存兜底 —— 直接 return 会让预缓存的图标离线时永远命中不到。
+  if (req.destination === 'image' && !IMG_RE.test(req.url)) {
+    e.respondWith(caches.match(req).then(function (hit) { return hit || fetch(req); }));
+    return;
+  }
+  // 封面：缓存优先，命中直接返回，未命中走网络并写入缓存。
+  // 只缓存 IMG_RE 命中的封面主机：回收（trimImageCache）只统计这些键。
   if (req.destination === 'image') {
-    if (!IMG_RE.test(req.url)) return;
     e.respondWith(
       caches.match(req).then(function (hit) {
         if (hit) return hit;

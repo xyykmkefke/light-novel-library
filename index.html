@@ -4907,12 +4907,18 @@
     return map;
   }
 
+  // 年份条只列库里确实有书目的年份；未来发售日（如明年 1 月新刊）也会出现在卷包里，
+  // 所以校验不能只认 YEAR_START..YEAR_END，否则保存/套用视图或 hash 会把它悄悄丢掉。
+  function dataHasYear(y) {
+    return DATA.some(function (x) { return yearOf(x.d) === String(y); });
+  }
+
   function applyStateMap(map) {
     if (!map) return false;
     if (map.tab === 'all' || map.tab === 'mine' || map.tab === 'stats') state.tab = map.tab;
     var y = parseInt(map.y, 10);
     if (map.y === 'all') state.year = 'all';
-    else if (y >= YEAR_START && y <= YEAR_END) state.year = String(y);
+    else if (y >= YEAR_START && (y <= YEAR_END || dataHasYear(y))) state.year = String(y);
     if (map.kd === 'all' || map.kd === 'novel' || hasOwn(KIND_LABEL, map.kd)) state.kind = map.kd;
     if (map.hc === '1' || map.hc === '0') state.hideChildren = map.hc === '1';
     if (map.gn === '1' || map.gn === '0' || typeof map.gn === 'boolean') {
@@ -10035,6 +10041,7 @@
   // #import-merge-end
   $('importBtn').addEventListener('click', function () {
     loadRest();
+    loadVolumes();
     $('fileInput').click();
   });
 
@@ -10044,11 +10051,27 @@
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      // 等剩余核心补载完再合并：否则尚未加载的子卷 / 一般小说 / 重复版本会被当成无效记录丢掉
-      loadRest().then(function () {
+      var parsed;
+      var raw;
       try {
-        var parsed = JSON.parse(String(reader.result));
-        var raw = Array.isArray(parsed) ? parsed : (parsed.items || parsed.ids || []);
+        parsed = JSON.parse(String(reader.result));
+        raw = Array.isArray(parsed) ? parsed : (parsed.items || parsed.ids || []);
+      } catch (err) {
+        toast('导入失败：文件格式不正确');
+        return;
+      }
+      // 只有备份里出现当前数据不认识的 id 才等卷包：子卷记录只在 volumes 包
+      // （与 lite/rest 交集为 0），不等会把子卷收藏当无效记录跳过；但卷包 1.5MB，
+      // 无谓等待会拖慢导入，期间 PWA 安装提示等 toast 可能把「导入完成」盖掉。
+      loadRest().then(function () {
+        var needVolumes = raw.some(function (entry) {
+          var id = String(entry && typeof entry === 'object' ? entry.id : entry);
+          var rnId = /^\d+$/.test(id) && Number(id) >= 800000000 && Number(id) < 810000000;
+          return !byId.has(id) && !rnId;
+        });
+        return needVolumes ? loadVolumes() : null;
+      }).then(function () {
+      try {
         var added = 0;
         var merged = 0;
         var skipped = 0;
