@@ -7,7 +7,7 @@ import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
 // 参数白名单：拼错直接退出，不静默跑默认模式
-assertKnownFlags(process.argv, ['--fields','--all','--limit','--delay','--refresh']);
+assertKnownFlags(process.argv, ['--fields','--all','--limit','--delay','--refresh'], ['--fields','--limit','--delay']);
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CACHE_DIR = path.join(ROOT, 'data', 'build', 'bgm-subject');

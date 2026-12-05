@@ -17,7 +17,7 @@ const UA = 'yuc-light-novel-list/1.0';
 const DELAY_MS = 1100;
 // 拼错的 flag 直接退出；--dry=true 也按 dry 处理（args 白名单只认 = 左侧）
 assertKnownFlags(process.argv, ['--dry']);
-const DRY = process.argv.includes('--dry') || process.argv.includes('--dry=true');
+const DRY = process.argv.includes('--dry');
 const VOLUME_ID_BASE = 810000000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { assertKnownFlags } from './args.mjs';
 
 // 参数白名单：拼错直接退出，不静默跑默认模式
-assertKnownFlags(process.argv, ['--limit','--proxy','--delay','--mode']);
+assertKnownFlags(process.argv, ['--limit','--proxy','--delay','--mode'], ['--limit','--proxy','--delay','--mode']);
 
 const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(import.meta.dirname, '..');
