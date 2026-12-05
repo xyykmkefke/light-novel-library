@@ -73,7 +73,14 @@ function startServer() {
       if (/light-novels-(pyf|rpy|au)\.js/.test(p) && fault.idxDelay > 0) {
         await sleep(fault.idxDelay);
       }
-      const body = await readFile(path.join(ROOT, p));
+      // %2f 解码后可带 ../：临时静态服务也不能把仓库外文件读出去
+      const file = path.join(ROOT, p);
+      const rel = path.relative(ROOT, file);
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+        res.writeHead(404).end('nf');
+        return;
+      }
+      const body = await readFile(file);
       res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
       res.end(body);
     } catch { res.writeHead(404).end('nf'); }
@@ -209,8 +216,18 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       c.evaluate(`(() => {
         const orig = HTMLAnchorElement.prototype.click;
         HTMLAnchorElement.prototype.click = function () {};
-        try { document.getElementById('exportCsv').click(); return 'clicked'; }
-        finally { HTMLAnchorElement.prototype.click = orig; }
+        try {
+          document.getElementById('exportCsv').click();
+        } catch (err) {
+          HTMLAnchorElement.prototype.click = orig;
+          throw err;
+        }
+        // 导出是异步的（withExtra 在字段包失败态走微任务），同步 finally 会在
+        // runCsv → download → a.click 之前就把 stub 摘掉，照样落盘。这里等两拍再恢复。
+        return new Promise((resolve) => setTimeout(() => {
+          HTMLAnchorElement.prototype.click = orig;
+          resolve('clicked');
+        }, 400));
       })()`),
       sleep(3000).then(() => null),
     ]);

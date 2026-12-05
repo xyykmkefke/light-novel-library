@@ -88,6 +88,10 @@ function createCdp(ws) {
   });
   const evaluate = async (expression) => {
     const res = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    // 采集侧异常不能吞成 undefined：否则指标缺失会被报成「页面没渲染」
+    if (res?.result?.exceptionDetails) {
+      throw new Error(String(res.result.exceptionDetails.exception?.description || 'evaluate 异常'));
+    }
     return res?.result?.result?.value;
   };
   return { send, evaluate };
@@ -128,9 +132,14 @@ try {
       }).observe(document, { childList: true, subtree: true });`,
   });
 
-  await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?perf=${Date.now()}` });
+  const nav = await cdp.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?perf=${Date.now()}` });
+  if (nav?.result?.errorText) throw new Error(`导航失败：${nav.result.errorText}`);
   for (let i = 0; i < 100; i += 1) {
-    const ok = await cdp.evaluate("(window.__perf && window.__perf.cardAt) || document.querySelectorAll('.card').length > 0");
+    // 必须等新文档里的 __perf 出现再判断：旧文档已经渲染过卡片，只用 .card
+    // 会在导航提交前提前退出，随后采到空样本并误报「页面没渲染」。
+    const ok = await cdp.evaluate(
+      "(window.__perf && (window.__perf.cardAt || document.querySelectorAll('.card').length > 0))",
+    );
     if (ok) break;
     await sleep(100);
   }
