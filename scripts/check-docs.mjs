@@ -72,29 +72,34 @@ const hasText = (text, s) => text.includes(s);
 // 全部空过，末尾仍打印「均一致」。先单独守一次格式。
 expect('sw.js CACHE 名称格式', swName !== '', 'sw.js 未找到 yuc-ln-shell-vN');
 
+const readmeScale = readme.split('\n').find((l) => l.startsWith('- 规模：')) || '';
+const readmeVols = readme.split('\n').find((l) => l.startsWith('- 卷包：')) || '';
+const readmeStats = readme.split('\n').find((l) => l.startsWith('- 统计：')) || '';
+const readmeFields = readme.split('\n').find((l) => l.startsWith('- 字段：')) || '';
 expect('README 核心条数', hasText(readme, `${facts.core} 条核心数据`), `应含「${facts.core} 条核心数据」`);
 expect('README 一般小说', hasText(readme, `${facts.general} 条为仅`), `应含「${facts.general} 条为仅」`);
 expect('README 卷包数', hasText(readme, `${facts.volumes} 卷懒加载`), `应含「${facts.volumes} 卷懒加载」`);
-expect('README 合计', hasText(readme, `${facts.core + facts.volumes} 条`), `应含「${facts.core + facts.volumes} 条」`);
+// 断言限定到具体条目行：同一数字在 changelog 里也出现，全文 includes 会互相顶替
+expect('README 合计', hasText(readmeVols, `展开后共 ${facts.core + facts.volumes} 条`), `卷包行应含「展开后共 ${facts.core + facts.volumes} 条」`);
 expect('README 系列/单册/子卷',
-  hasText(readme, `${facts.series} / 单册 ${facts.singles} / 子卷 ${facts.children}`),
+  hasText(readmeScale, `${facts.series} / 单册 ${facts.singles} / 子卷 ${facts.children}`),
   `应为 ${facts.series} / ${facts.singles} / ${facts.children}`);
-expect('README 默认可见', hasText(readme, `默认可见 ${facts.visible}`), `应为 ${facts.visible}`);
-expect('README 重复版本', hasText(readme, `重复版本 ${facts.versions}`), `应为 ${facts.versions}`);
+expect('README 默认可见', hasText(readmeScale, `默认可见 ${facts.visible}`), `规模行应为 ${facts.visible}`);
+expect('README 重复版本', hasText(readmeScale, `重复版本 ${facts.versions}`), `规模行应为 ${facts.versions}`);
 expect('README 册 / 故事卷',
-  hasText(readme, `${facts.physical} 册`) && hasText(readme, `${facts.story} 故事卷`),
+  hasText(readmeStats, `${facts.physical} 册`) && hasText(readmeStats, `${facts.story} 故事卷`),
   `应为 ${facts.physical} / ${facts.story}`);
-expect('README 卷包带发售日', hasText(readme, `${facts.volDated} 条带发售日`), `应为 ${facts.volDated}`);
+expect('README 卷包带发售日', hasText(readmeVols, `${facts.volDated} 条带发售日`), `卷包行应为 ${facts.volDated}`);
 expect('README 字段覆盖',
-  hasText(readme, `作者 ${facts.au} 条`) && hasText(readme, `插图 ${facts.il} 条`) &&
-  hasText(readme, `书系 ${facts.line} 条`) && hasText(readme, `出版社 ${facts.pub} 条`) &&
-  hasText(readme, `发售日 ${facts.d} 条`) && hasText(readme, `中文名 ${facts.cn} 条`),
+  hasText(readmeFields, `作者 ${facts.au} 条`) && hasText(readmeFields, `插图 ${facts.il} 条`) &&
+  hasText(readmeFields, `书系 ${facts.line} 条`) && hasText(readmeFields, `出版社 ${facts.pub} 条`) &&
+  hasText(readmeFields, `发售日 ${facts.d} 条`) && hasText(readmeFields, `中文名 ${facts.cn} 条`),
   `应为 作者${facts.au}/插图${facts.il}/书系${facts.line}/出版社${facts.pub}/发售日${facts.d}/中文名${facts.cn}`);
 expect('README ISBN',
-  hasText(readme, `ISBN ${facts.isbn} 条`) && hasText(readme, `系列首卷 ISBN ${facts.fisbn} 条`) &&
-  hasText(readme, `任一 ISBN 覆盖 ${facts.anyIsbn} 条，${facts.pct}%`),
+  hasText(readmeFields, `ISBN ${facts.isbn} 条`) && hasText(readmeFields, `系列首卷 ISBN ${facts.fisbn} 条`) &&
+  hasText(readmeFields, `任一 ISBN 覆盖 ${facts.anyIsbn} 条，${facts.pct}%`),
   `应为 ${facts.isbn} / ${facts.fisbn} / ${facts.anyIsbn}（${facts.pct}%）`);
-expect('README 日文版发售日', hasText(readme, `日文版发售日 ${facts.jd} 条`), `应为 ${facts.jd}`);
+expect('README 日文版发售日', hasText(readmeFields, `日文版发售日 ${facts.jd} 条`), `字段行应为 ${facts.jd}`);
 expect('README SW 缓存名', hasText(readme, swName), `应含 ${swName}`);
 expect('HANDOVER 状态行版本', hasText(handover, `**v${pkg.version} 完成**`), `应含 v${pkg.version}`);
 expect('HANDOVER SW 缓存名', hasText(handover, swName), `应含 ${swName}`);
@@ -193,17 +198,19 @@ addCount('README 状态行', 'audit-search', one(readmeStatus, /全量搜索审�
 addCount('README 脚本表 verify', 'verify', one(cmdLine('verify'), /（(\d+)\s*项）/));
 addCount('README 脚本表 check-shards', 'check-shards', one(cmdLine('check-shards'), /（(\d+)\s*项/));
 addCount('README 脚本表 audit-search', 'audit-search', one(cmdLine('audit-search'), /逐条验\s*(\d+)\s*项/));
+addCount('README 脚本表 test-merge', 'test-merge', one(cmdLine('test-merge'), /（(\d+)\s*项）/));
 addCount('HANDOVER 第 4 行', 'verify', pair(h4, /自动化验收\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER 第 4 行', 'check-shards', pair(h4, /分片失败回归\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER 第 4 行', 'audit-search', pair(h4, /全量搜索审计\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER §10.1', 'verify', pair(s101, /`verify`\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER §10.1', 'check-shards', pair(s101, /`check-shards`\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER §10.1', 'audit-search', pair(s101, /`audit-search`\s*(\d+)\s*\/\s*(\d+)/));
+addCount('HANDOVER §10.1', 'test-merge', pair(s101, /`test-merge`\s*(\d+)\s*\/\s*(\d+)/));
 addCount('HANDOVER §11', 'verify', one(s11, /`verify`（(\d+)\s*项）/));
 addCount('HANDOVER §11', 'check-shards', one(s11, /`check-shards`（(\d+)\s*项）/));
 addCount('HANDOVER §11', 'audit-search', one(s11, /`audit-search`（(\d+)\s*项）/));
 
-for (const name of ['verify', 'check-shards', 'audit-search']) {
+for (const name of ['verify', 'check-shards', 'audit-search', 'test-merge']) {
   const group = countRows.filter((r) => r.name === name);
   const broken = group.filter((r) => r.value == null || r.total == null || r.value !== r.total);
   const distinct = [...new Set(group.map((r) => r.value))];
@@ -222,8 +229,11 @@ const headDate = (spawnSync('git', ['log', '-1', '--format=%ad', '--date=short']
   cwd: ROOT,
   encoding: 'utf8',
 }).stdout || '').trim();
+// 拿不到日期时以前整段静默跳过、仍打印通过；这里先单独记账
+expect('git HEAD 日期可取', /^\d{4}-\d{2}-\d{2}$/.test(headDate),
+  `git log 未返回 YYYY-MM-DD：${JSON.stringify(headDate)}`);
 if (/^\d{4}-\d{2}-\d{2}$/.test(headDate)) {
-  const dated = [...handover.matchAll(/^## 9\.(\d+) .*?（(\d{4}-\d{2}-\d{2})/gm)];
+  const dated = [...handover.matchAll(/^## 9\.(\d+) .*?[（(](\d{4}-\d{2}-\d{2})/gm)];
   const future = dated.filter((m) => m[2] > headDate);
   expect('HANDOVER §9.x 标题日期不晚于 HEAD 提交日', future.length === 0,
     `${future.slice(0, 3).map((m) => `9.${m[1]} 写 ${m[2]}`).join('、')}${future.length > 3 ? ` 等 ${future.length} 处` : ''}，HEAD 是 ${headDate}`);
