@@ -120,11 +120,8 @@ for (const entry of deletionPlan.entries) {
 if (deletionPlan.skipped.length) {
   console.log(`远端独有 ${deletionPlan.skipped.length} 个文件未删除（本地 HEAD 没有它们；确认要镜像删除时加 --prune）`);
 }
-for (const p of remoteBlobs.keys()) {
-  if (localBlobs.has(p)) continue;
-  tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
-  changed += 1;
-}
+// 删除项只由 deletionPlan 生成。这里曾残留一段无条件删除循环，把上面的保护完全
+// 抵消：日志说「未删除」，实际 tree 里仍带 sha:null；--prune 时还会重复添加同一路径。
 
 console.log(`仓库 ${OWNER}/${REPO} 分支 ${BRANCH}`);
 console.log(`本地提交 ${headSha.slice(0, 7)}，远端 tip ${remoteTip.slice(0, 7)}`);

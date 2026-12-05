@@ -123,14 +123,16 @@ const samples = [];
 
 for (let i = 0; i < targets.length; i += 1) {
   const x = targets[i];
-  checked.add(String(x.i));
   let list = [];
   try {
     list = await search(x.n);
   } catch (err) {
-    console.log(`进度 ${i + 1}/${targets.length}：${x.n} 失败 ${err.message}`);
+    // 失败不能记进 checked：它会被持久化，下次运行会永久跳过这条，
+    // 表现为「待查 0 条」的假完成。留在未查集合里下一轮自然重试。
+    console.log(`进度 ${i + 1}/${targets.length}：${x.n} 失败 ${err.message}（本轮不计入已查）`);
     continue;
   }
+  checked.add(String(x.i));
   const same = list.find((r) => String(r.name_cn || '').trim() &&
     norm(r.name) === norm(x.n) && String(r.id) !== String(x.i));
   if (same) {
