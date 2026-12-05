@@ -47,8 +47,10 @@ async function searchSeries(title) {
 function pickSeries(list, title) {
   const base = norm(title);
   if (!base) return null;
-  // 只接受标题完全一致，避免把 AA / SP / 官方指南等外传当成主系列
-  return list.find((s) => norm(s.title) === base) || null;
+  // RanobeDB 的 title 是英文名、title_orig 才是日文原名。用日文标题查询却只比
+  // title（英文），日文系列永远匹配不上，匹配率被系统性低估。
+  // 只接受标题完全一致，避免把 AA / SP / 官方指南等外传当成主系列。
+  return list.find((s) => norm(s.title) === base || norm(s.title_orig) === base) || null;
 }
 
 await mkdir(CACHE_DIR, { recursive: true });

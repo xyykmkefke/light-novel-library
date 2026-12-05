@@ -187,6 +187,41 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
     return out;
   })()`);
 
+  // ============ 0. 索引包与源数据对账 ============
+  // 旧断言直接拿页面里的 pyFull / rpyFull 当查询串：索引包被改坏（例如全换成 zzzz）时
+  // 「拿坏串搜它自己」仍然命中，200/200 全绿。这里从拆分前的 data/light-novels.js
+  // 独立读出期望值，逐条核对索引包内容，再用期望串做命中测试。
+  const srcData = await readFile(path.join(ROOT, 'data', 'light-novels.js'), 'utf8');
+  const srcOpen = srcData.indexOf('[', srcData.indexOf('window.LN_DATA'));
+  const srcItems = JSON.parse(srcData.slice(srcOpen, srcData.lastIndexOf(']') + 1));
+  const expectFull = new Map();
+  const expectRpy = new Map();
+  srcItems.forEach((x) => {
+    const parts = String(x.py || '').split('|');
+    if (parts[1]) expectFull.set(String(x.i), parts[1]);
+    // 与 build-search-index 的 romajiWorthIndexing 同判据：长度 <4 本就不建索引
+    if (x.rpy && String(x.rpy).length >= 4) expectRpy.set(String(x.i), String(x.rpy));
+  });
+  const packs = await c.evaluate(`({ pyf: window.LN_PYF || null, rpy: window.LN_RPY || null })`);
+  function diffPack(name, expect, actual) {
+    const missing = [];
+    const mismatch = [];
+    const extra = [];
+    for (const [id, v] of expect) {
+      if (!actual || !Object.prototype.hasOwnProperty.call(actual, id)) missing.push(id);
+      else if (String(actual[id]) !== String(v)) mismatch.push({ id, want: v, got: actual[id] });
+    }
+    for (const id of Object.keys(actual || {})) if (!expect.has(id)) extra.push(id);
+    record(`${name}索引包与源数据逐条一致`,
+      missing.length === 0 && mismatch.length === 0 && extra.length === 0,
+      JSON.stringify({
+        expect: expect.size, actual: Object.keys(actual || {}).length,
+        missing: missing.slice(0, 5), mismatch: mismatch.slice(0, 5), extra: extra.slice(0, 5),
+      }), []);
+  }
+  diffPack('全拼', expectFull, packs.pyf);
+  diffPack('罗马字', expectRpy, packs.rpy);
+
   // 逐条：只挑「真正的繁体」用例。判据不能用「normalize 后与原文不同」——
   // 那会把片假名折叠、全角折半也一并算进来，把三种能力混成一个数。
   // 正确判据：把 normalize 里除 t2cn 以外的步骤（NFC / 全角折半 / 小写 / 假名折叠）
@@ -284,15 +319,12 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
   section('全拼命中（全量逐条）');
   const pyReport = await c.evaluate(`(() => {
     const A = window.__lnAudit;
-    const ids = ${JSON.stringify(ids)};
+    const cases = ${JSON.stringify([...expectFull])};
     let tested = 0, hit = 0; const miss = [];
-    for (const id of ids) {
-      const it = A.item(id);
-      if (!it) continue;
-      if (!it.pyFull || it.pyFull.length < 4) continue;
+    for (const [id, q] of cases) {
       tested += 1;
-      if (A.find(it.pyFull).includes(id)) hit += 1;
-      else if (miss.length < 10) miss.push({ id, src: it.cn || it.n, q: it.pyFull });
+      if (A.find(q).includes(id)) hit += 1;
+      else if (miss.length < 10) miss.push({ id, q });
     }
     return { tested, hit, miss };
   })()`);
@@ -303,15 +335,12 @@ await acquireBrowserLock({ label: 'ln-audit-search-coverage' });
   section('罗马字命中（全量逐条）');
   const rpyReport = await c.evaluate(`(() => {
     const A = window.__lnAudit;
-    const ids = ${JSON.stringify(ids)};
+    const cases = ${JSON.stringify([...expectRpy])};
     let tested = 0, hit = 0; const miss = [];
-    for (const id of ids) {
-      const it = A.item(id);
-      if (!it) continue;
-      if (!it.rpyFull || it.rpyFull.length < 4) continue;
+    for (const [id, q] of cases) {
       tested += 1;
-      if (A.find(it.rpyFull).includes(id)) hit += 1;
-      else if (miss.length < 10) miss.push({ id, src: it.cn || it.n, q: it.rpyFull });
+      if (A.find(q).includes(id)) hit += 1;
+      else if (miss.length < 10) miss.push({ id, q });
     }
     return { tested, hit, miss };
   })()`);

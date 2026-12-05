@@ -1,6 +1,7 @@
 // 部署边界校验：只允许运行时文件进入 Pages，构建输入与开发文件必须排除
 // 只读检查，供 CI 与本地 npm run check-deploy 使用
 import { access, readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -151,6 +152,27 @@ for (const file of runtimeRefs) {
   if (!RUNTIME_FILES.includes(file)) {
     problems.push(`页面/SW 引用了未列入运行时清单的 ${file}`);
   }
+}
+
+// 反向对账：git 里跟踪的每个文件都必须有明确归属（运行时清单或 _config.yml 排除）。
+// 上面两组检查都是「清单 → 文件」方向：新增一个 data/romaji-cache.json 之类可部署文件时，
+// 两份手写清单都不会提到它，门禁照样全绿，文件却会被发布出去。
+const globMatch = (file, pattern) => new RegExp(
+  '^' + pattern.split('*').map((s) => s.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('.*') + '$',
+).test(file);
+let tracked = [];
+try {
+  tracked = execFileSync('git', ['-C', ROOT, '-c', 'core.quotepath=false', 'ls-files'], { encoding: 'utf8' })
+    .trim().split('\n').filter(Boolean);
+} catch {
+  problems.push('无法读取 git 跟踪文件列表（部署反向对账未执行）');
+}
+for (const file of tracked) {
+  // .gitkeep 只是目录占位，Pages 复制空文件无意义；_config.yml / .gitignore 由 Pages 自行处理
+  if (path.basename(file) === '.gitkeep' || file === '_config.yml' || file === '.gitignore') continue;
+  if (RUNTIME_FILES.includes(file) || runtimeRefs.has(file)) continue;
+  if ([...excludes].some((entry) => isExcluded(file) || globMatch(file, entry))) continue;
+  problems.push(`未归类文件：${file}（既非运行时也未在 _config.yml 排除）`);
 }
 
 // 封面图源有两份判据，必须列同一批主机：

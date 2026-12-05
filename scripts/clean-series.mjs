@@ -4,7 +4,7 @@
 // 缺少关联数据时，退回「系列标题前缀 + 卷标/后缀词」规则。
 
 import { mkdir, readFile, readdir } from 'node:fs/promises';
-import { readWindowJsonStrict, writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readWindowJsonStrict, writeFileAtomic, writeFileAtomicStable } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initials } from './build-pinyin.mjs';
@@ -587,7 +587,8 @@ export async function buildData(records, relations = new Map(), {
     `window.LN_META = ${JSON.stringify(meta)};\n` +
     `window.LN_DATA = ${JSON.stringify(final)};\n`;
   await mkdir(path.dirname(outFile), { recursive: true });
-  await writeFileAtomic(outFile, content, 'utf8');
+  // 内容未变时沿用旧 generatedAt，否则同输入两次构建产物字节不同、无法复现
+  await writeFileAtomicStable(outFile, content);
 
   // 首屏轻量核心：只放默认可见条目；子卷、一般小说与重复版本后台加载
   // ch 索引单独成包，首屏核心不携带，打开系列详情时按需加载
@@ -602,7 +603,7 @@ export async function buildData(records, relations = new Map(), {
   const restFile = outFile.replace(/\.js$/, '-rest.js');
   const chFile = outFile.replace(/\.js$/, '-ch.js');
   const header = '// 由 scripts/fetch-books.mjs / clean-series.mjs 生成，请勿手动修改\n';
-  await writeFileAtomic(liteFile, header +
+  await writeFileAtomicStable(liteFile, header +
     `window.LN_META = ${JSON.stringify(meta)};\n` +
     `window.LN_DATA = ${JSON.stringify(lite)};\n`, 'utf8');
   await writeFileAtomic(restFile, header +
