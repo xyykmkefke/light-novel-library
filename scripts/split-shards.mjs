@@ -5,7 +5,7 @@
 // 三个索引包不进 lite：lite 只保留「首字母」这一个轻量索引，保持首屏体积不变。
 // 用法：node scripts/split-shards.mjs
 import { readFile } from 'node:fs/promises';
-import { writeFileAtomic } from './lib/fs-atomic.mjs';
+import { readWindowJsonStrict, writeFileAtomic } from './lib/fs-atomic.mjs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -57,9 +57,14 @@ await writeFileAtomic(path.join(DATA, 'light-novels-rpy.js'), HEADER +
 // 作者索引小包：只放「条目 id → [作者, 插图]」。
 // 与 extra 包（648KB，含 ISBN/书系/出版社等详情）分开，是因为作者是搜索维度里最高频的一项，
 // 不该为了搜作者而下载整个详情包。
-const extraRaw = await readFile(path.join(DATA, 'light-novels-extra.js'), 'utf8').catch(() => '');
-const extraMatch = extraRaw.match(/window\.LN_EXTRA\s*=\s*(\{[\s\S]*\});?/);
-const extra = extraMatch ? JSON.parse(extraMatch[1]) : {};
+// 文件不存在才算「没有额外字段」；解析失败 / 权限错误必须抛出来 —— 旧写法
+// catch(() => '') 会把坏 extra 静默当成空对象，直接写出缺失作者/插图的 au 索引。
+let extra = {};
+try {
+  extra = (await readWindowJsonStrict(path.join(DATA, 'light-novels-extra.js'), 'LN_EXTRA')) || {};
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err;
+}
 const auPack = {};
 all.forEach((x) => {
   const e = extra[String(x.i)] || {};

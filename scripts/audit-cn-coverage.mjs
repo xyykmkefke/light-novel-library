@@ -101,6 +101,12 @@ for (const x of core) {
 }
 
 const total = Object.values(buckets).reduce((n, list) => n + list.length, 0);
+// 目录存在但为空（创建后写入失败、或从未真正抓过）：全部条目落「未查询」，
+// 打印 100% 并 exit 0 正是文件头点名的假诊断，这里直接判不可用。
+if (!cacheFiles.size && total) {
+  console.error(`缓存目录为空：${path.relative(ROOT, CACHE_DIR)}（${total} 条全部未查询，覆盖率不可用）`);
+  process.exit(2);
+}
 console.log(`缺中文名且为日文标题：${total} 条`);
 const rows = [
   ['未查询（无缓存）', buckets.unqueried],
