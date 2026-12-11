@@ -1,6 +1,8 @@
 // 应用壳离线缓存：首页网络优先并带超时回退，其余同源资源缓存优先、后台更新
-var CACHE = 'yuc-ln-shell-v91';
+var CACHE = 'yuc-ln-shell-v92';
 // 索引包（pyf/rpy/au）故意不进预缓存：它们是按需加载的，进 SHELL 会让首次安装多下 152KB。
+// 字体（fonts/files/*.woff2，约 4.5MB 子集）同理不进预缓存：首装体积不翻倍，
+// 改走运行时 SWR（cache-first + 后台更新），见 fetch 事件里的字体分支。
 // opencc 是搜索归一化的依赖，页面一打开就请求，所以放进预缓存保证离线时搜索仍然可用。
 var SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './vendor/opencc-t2cn.js', './data/light-novels-lite.js', './data/light-novels-extra.js', './data/light-novels-ch.js'];
 var IMG_LIMIT = 400;
@@ -111,6 +113,24 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
 
   if (url.origin !== self.location.origin) return;
+
+  // 字体（fonts/files/*.woff2）：按需 SWR —— 命中先回缓存（渲染不等网络），
+  // 后台拉新版本写入缓存供下次使用；未命中走网络并写入。与封面一样不进
+  // 预缓存（见文件头注释），写法参照下方数据与静态资源分支。
+  if (/\.woff2$/.test(url.pathname) && url.pathname.indexOf('/fonts/') === 0) {
+    var fontNet = fetch(req).then(function (res) {
+      if (res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+      }
+      return res;
+    }).catch(function () { return null; });
+    e.waitUntil(fontNet);
+    e.respondWith(
+      caches.match(req).then(function (hit) { return hit || fontNet; })
+    );
+    return;
+  }
 
   // 页面本身：网络优先；1.5s 内没回来就先展示缓存，等下次启动再用新版
   if (req.mode === 'navigate') {

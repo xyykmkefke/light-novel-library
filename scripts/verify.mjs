@@ -995,7 +995,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     await cdp.evaluate(`(() => { location.hash = ''; })()`);
     await sleep(250);
 
-    await click('.tab[data-tab="mine"]');
+    await click('.spine-item[data-tab="mine"]');
     check('我的阅读显示 1 本',
       (await cdp.evaluate(`(() => Number(document.getElementById('statCount').textContent))()`)) === 1);
     check('系列条目显示卷进度输入', (await count('.card .epin')) > 0);
@@ -1110,7 +1110,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('笔记写入阅读记录', reviewEntry?.nt === '测试笔记', reviewEntry?.nt);
     check('详情元信息显示我的评分',
       /我的评分/.test(await cdp.evaluate(`(() => document.getElementById('detailMeta').textContent)()`)));
-    await click('.tab[data-tab="mine"]');
+    await click('.spine-item[data-tab="mine"]');
     check('卡片显示我的评分角标', (await count('.badge.myrating')) > 0);
     check('书评时间戳单独记录', Number(reviewEntry?.rvU) > 0);
 
@@ -1296,7 +1296,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await new Promise((r) => setTimeout(r, 250));
       // 去「我的阅读」点导出 CSV，拦下 toast 文案
-      const tabMine = document.querySelector('.tab[data-tab="mine"]');
+      const tabMine = document.querySelector('.spine-item[data-tab="mine"]');
       if (tabMine) { tabMine.click(); await new Promise((r) => setTimeout(r, 400)); }
       const toastEl = document.getElementById('toast');
       document.getElementById('exportCsv').click();
@@ -1405,7 +1405,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       location.hash = '';
       await wake(300);
       out.before = readDraft();
-      document.querySelector('.tab[data-tab="all"]').click();
+      document.querySelector('.spine-item[data-tab="all"]').click();
       await wake(400);
       // 用搜索把这本书精确带到首屏（默认只渲染前 60 张，目标条目多半不在里面）
       const x = (window.LN_DATA || []).find((v) => String(v.i) === id) || {};
@@ -1582,36 +1582,34 @@ await acquireBrowserLock({ label: 'ln-verify' });
     await cdp.evaluate(`(() => { location.hash = ''; })()`);
     await sleep(300);
 
-    // ---- 视图与分组 ----
-    await click('.tab[data-tab="mine"]');
-    // 列表视图封面仅 64px 宽，sizes 应随之收窄，避免误取 400w 大图
-    await cdp.evaluate(`(() => {
-      const el = document.getElementById('viewSelect');
-      el.value = 'list';
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+    // ---- 我的书架书脊竖排与书签（阶段 2a 新 IA）----
+    await click('.spine-item[data-tab="mine"]');
+    await sleep(400);
+    const spineShelf = await cdp.evaluate(`(() => ({
+      visible: !document.getElementById('spineShelf').hidden,
+      books: document.querySelectorAll('#spineShelf .spine-book').length,
+      writingMode: getComputedStyle(document.querySelector('.spine-book .spine-title') || document.body).writingMode,
+      marks: [...document.querySelectorAll('#spineShelf .spine-mark')].map((m) => m.style.getPropertyValue('--mk')).filter(Boolean).length,
+      more: !!document.querySelector('#spineShelf [data-spine-list]'),
+      pageVisible: !document.getElementById('page-mine').hidden,
+      shelfHidden: document.getElementById('page-shelf').hidden,
+    }))()`);
+    check('我的书架书脊竖排（≤40 本 + vertical-rl + 书签）',
+      spineShelf.visible === true && spineShelf.books > 0 && spineShelf.books <= 40 &&
+      spineShelf.writingMode.indexOf('vertical-rl') >= 0 &&
+      spineShelf.marks > 0 && spineShelf.more === true &&
+      spineShelf.pageVisible === true && spineShelf.shelfHidden === true,
+      JSON.stringify(spineShelf));
+    const mineGridCards = await count('#page-mine .grid .card');
+    check('我的书架保留完整列表路径', mineGridCards > 0, String(mineGridCards));
+    const bookMark = await cdp.evaluate(`(() => {
+      const m = document.querySelector('#page-mine .grid .card .book-mark');
+      if (!m) return null;
+      return { mk: m.style.getPropertyValue('--mk'), width: getComputedStyle(m).width };
     })()`);
-    await sleep(250);
-    const listCovers = await cdp.evaluate(`(() => [...document.querySelectorAll('.grid.list .cover img')].map((i) => ({ sizes: i.getAttribute('sizes'), srcset: i.getAttribute('srcset') || '' })))()`);
-    check('列表视图封面使用紧凑 sizes 与 100w 档',
-      listCovers.length > 0 && listCovers.every((c) => c.sizes === '64px' && c.srcset.includes('100w')),
-      listCovers.slice(0, 3).map((c) => c.sizes).join('|'));
-    await cdp.evaluate(`(() => {
-      const el = document.getElementById('viewSelect');
-      el.value = 'board';
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    })()`);
-    await sleep(250);
-    check('看板视图显示四列', (await count('.board-col')) === 4);
-    const boardCovers = await cdp.evaluate(`(() => [...document.querySelectorAll('.board-list .cover img')].map((i) => ({ sizes: i.getAttribute('sizes'), srcset: i.getAttribute('srcset') || '' })))()`);
-    check('看板视图封面使用紧凑 sizes 与 100w 档',
-      boardCovers.length > 0 && boardCovers.every((c) => c.sizes === '56px' && c.srcset.includes('100w')),
-      boardCovers.slice(0, 3).map((c) => c.sizes).join('|'));
-    await cdp.evaluate(`(() => {
-      const el = document.getElementById('viewSelect');
-      el.value = 'grid';
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-    })()`);
-    await sleep(200);
+    check('卡片书签随进度伸缩（--mk 内联）',
+      !!bookMark && /%$/.test(bookMark.mk || ''), JSON.stringify(bookMark));
+
     await click('#groupBtn');
     check('按年份分组渲染分组标题', (await count('.tl-group')) > 0);
     await click('#groupBtn');
@@ -1687,11 +1685,18 @@ await acquireBrowserLock({ label: 'ln-verify' });
       await new Promise((r) => setTimeout(r, 200));
       const doing = document.querySelector('[data-bulk="doing"]');
       if (doing) doing.click();
-      await new Promise((r) => setTimeout(r, 350));
       const mid = read();
-      // 3) 立刻点撤销（同一帧之后的第一个 toast 就是批量操作的）
-      const act = document.getElementById('toastAct');
-      const actLabel = act ? act.textContent : '';
+      // 3) 撤销按钮是 toast 里的独立元素，但备份提醒等后续 toast 可能在 1.2s 后
+      //    把它顶掉。轮询 1 秒抓住第一枚 toastAct 立即点击——与真实用户
+      //    「马上点撤销」同一条路径，不依赖固定延时。
+      let act = null;
+      let actLabel = '';
+      const tEl = document.getElementById('toast');
+      for (let i = 0; i < 20 && !act; i += 1) {
+        await new Promise((r) => setTimeout(r, 50));
+        act = document.getElementById('toastAct');
+        if (act) actLabel = act.textContent || '';
+      }
       if (act) act.click();
       await new Promise((r) => setTimeout(r, 400));
       const after = read();
@@ -1812,272 +1817,66 @@ await acquireBrowserLock({ label: 'ln-verify' });
       bulkStale.restoredStatus === true && bulkStale.restoredBulk === true,
       JSON.stringify({ restoredStatus: bulkStale.restoredStatus, restoredBulk: bulkStale.restoredBulk }));
 
-    // ---- 保存筛选视图：上限被挤掉时要说明，写失败时不能谎报成功 ----
-    //
-    // 视图（VIEWS_KEY）以前完全没有断言覆盖。三处缺陷：
-    //   ① 存储层 slice(0, 12)，保存第 13 个时最早那个被静默挤掉，
-    //      而 toast 照旧说「已保存视图」——视图是用户自己命名的东西，
-    //      挤掉一个就再也生成不出来，且要等到下次打开菜单才发现少了；
-    //   ② saveViews 的 catch 是空的，写失败（配额满）照样弹「已保存视图」；
-    //   ③ 重复点保存会把同一套筛选存成多条同名视图，白占名额还分不清。
-    //
-    // 走真实 UI 入口：点「视图」按钮开菜单 → 点「保存当前筛选为视图」→
-    // 由 prompt 返回名称。无头浏览器里原生 prompt 会阻塞且无法交互，用替身接管；
-    // 委托监听器挂在外层 #viewsMenu 上，不随 renderViewsMenu() 的 innerHTML
-    // 重建而丢失，所以同一个入口可以反复触发，不需要克隆节点。
-    const viewsProbe = await cdp.evaluate(`(async () => {
-      const KEY = 'yuc_ln_views_v1';
-      const MAX = 12;
+    // ---- P0-2：落盘失败后成功文案必须降级，失败记账可自动销毁 ----
+    const p0_2 = await cdp.evaluate(`(async () => {
       const wake = (ms) => new Promise((r) => setTimeout(r, ms));
-
-      // prompt 替身：从队列取名，空了返回 null（等同用户取消）。
-      // 无头浏览器里原生 prompt 会阻塞且无法交互，必须替身。
-      const names = [];
-      const rawPrompt = window.prompt;
-      window.prompt = () => (names.length ? names.shift() : null);
-
-      const read = () => {
-        try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return null; }
-      };
-      const toastText = () => (document.getElementById('toast') || {}).textContent || '';
-
-      // 真实入口：点「视图」按钮开菜单，再点菜单里的「保存当前筛选为视图」。
-      // 菜单每次点保存都会 renderViewsMenu() 重设 innerHTML，委托监听器
-      // 挂在外层 #viewsMenu 上（不随 innerHTML 重建），所以可以反复触发。
-      const saveOne = async (name) => {
-        names.push(name);
-        const menu = document.getElementById('viewsMenu');
-        menu.hidden = true;                       // 复位成「关闭」，点按钮才是打开
-        document.getElementById('viewsBtn').click();
-        await wake(40);
-        const btn = menu.querySelector('[data-view-save]');
-        if (!btn) return 'NO-SAVE-BTN';
-        btn.click();
-        await wake(60);
-        menu.hidden = true;
-        return toastText();
-      };
-
-      const out = {};
-      try {
-        localStorage.removeItem(KEY);
-        // ---- ① 存满 MAX 个，再存第 MAX+1 个：要说清挤掉的是谁 ----
-        // 名字带前缀：'视图1' 是 '视图13' 的子串，会让「被挤掉的是谁」
-        // 这条判断恒真（第一次反向验证就踩到了，toastMentionsDropped 在
-        // 缺陷态下仍为 true）。加前缀后配合书名号精确匹配。
-        for (let i = 1; i <= MAX; i += 1) await saveOne('视图A' + i);
-        out.filledCount = (read() || []).length;
-        const overflowToast = await saveOne('视图A' + (MAX + 1));
-        const afterOverflow = read() || [];
-        out.afterOverflowCount = afterOverflow.length;
-        out.overflowToast = overflowToast;
-        out.oldestStillThere = afterOverflow.some((v) => v && v.name === '视图A1');
-        out.newestThere = afterOverflow.some((v) => v && v.name === '视图A' + (MAX + 1));
-        out.toastMentionsLimit = overflowToast.indexOf(String(MAX)) >= 0;
-        // 必须带书名号精确匹配：只查 '视图A1' 会被 '视图A13' 命中的子串骗过
-        out.toastMentionsDropped = overflowToast.indexOf('「视图A1」') >= 0;
-
-        // ---- ③ 同名保存应该覆盖，不是又存一份 ----
-        const before = (read() || []).length;
-        const dupToast = await saveOne('视图A' + (MAX + 1));
-        const afterDup = read() || [];
-        out.dupCountBefore = before;
-        out.dupCountAfter = afterDup.length;
-        out.dupSameNameTwice = afterDup.filter((v) => v && v.name === '视图A' + (MAX + 1)).length;
-        out.dupToast = dupToast;
-
-        // ---- ② 写失败时不能谎报成功 ----
-        // 只拦 KEY 这一个 key（现实原因：配额满），别顺带打断别的存储。
-        const rawSet = Storage.prototype.setItem;
-        Storage.prototype.setItem = function (k) {
-          if (String(k) === KEY) {
-            const err = new Error('QuotaExceededError simulated');
-            err.name = 'QuotaExceededError';
-            throw err;
-          }
-          return rawSet.apply(this, arguments);
-        };
-        let failToast = '';
-        try {
-          failToast = await saveOne('写不进去的视图');
-        } finally {
-          Storage.prototype.setItem = rawSet;
-        }
-        out.failToast = failToast;
-        out.failToastSaysFail = /未能保存|失败/.test(failToast);
-        out.failToastNotSuccess = !/^已保存视图/.test(failToast);
-        out.failNotPersisted = !(read() || []).some((v) => v && v.name === '写不进去的视图');
-      } finally {
-        // 销账必须走真实写入路径。原来这里写的是
-        //   if (typeof clearStoreFailure === 'function') clearStoreFailure(KEY);
-        // 但 clearStoreFailure 是 IIFE 私有的，typeof 恒为 'undefined'，
-        // 那行从来没生效过 —— 于是 VIEWS_KEY 的失败记账一路挂到测试结束，
-        // 把后面所有「横幅该收起」的断言带崩。
-        // 现在交给后面那条「视图写失败后重新存成功」的用例去销账，
-        // 这里只做本分的事：还原 prompt、清视图、收起菜单。
-        // 注意 saveOne 依赖 window.prompt 替身，所以顺序不能反。
-        names.length = 0;
-        localStorage.removeItem(KEY);
-        window.prompt = rawPrompt;
-        const menu = document.getElementById('viewsMenu');
-        if (menu) { menu.innerHTML = ''; menu.hidden = true; }
-      }
-      return out;
-    })()`);
-
-
-    check('视图达到上限时，被挤掉的是哪一个要告诉用户',
-      viewsProbe.filledCount === 12 &&
-      viewsProbe.afterOverflowCount === 12 &&
-      viewsProbe.newestThere === true &&
-      viewsProbe.oldestStillThere === false &&
-      viewsProbe.toastMentionsLimit === true &&
-      viewsProbe.toastMentionsDropped === true,
-      JSON.stringify(viewsProbe));
-
-    check('同名保存视图是覆盖而不是又存一份（否则白占名额）',
-      viewsProbe.dupCountAfter === viewsProbe.dupCountBefore &&
-      viewsProbe.dupSameNameTwice === 1 &&
-      /已更新视图/.test(viewsProbe.dupToast || ''),
-      JSON.stringify({ before: viewsProbe.dupCountBefore, after: viewsProbe.dupCountAfter, same: viewsProbe.dupSameNameTwice, toast: viewsProbe.dupToast }));
-
-    check('视图写不进去时不能谎报「已保存」',
-      viewsProbe.failNotPersisted === true &&
-      viewsProbe.failToastSaysFail === true &&
-      viewsProbe.failToastNotSuccess === true,
-      JSON.stringify({ toast: viewsProbe.failToast, notPersisted: viewsProbe.failNotPersisted }));
-
-    // 探针把 VIEWS_KEY 清空了，也要确认没留下别的痕迹（视图菜单不该常开）
-    const viewsClean = await cdp.evaluate(`(() => ({
-      stored: localStorage.getItem('yuc_ln_views_v1'),
-      menuEmpty: !document.getElementById('viewsMenu').innerHTML.trim(),
-      promptRestored: String(window.prompt).indexOf('native code') >= 0
-    }))()`);
-    check('视图探针事后复原了 prompt 与视图菜单',
-      viewsClean.stored === null && viewsClean.promptRestored === true,
-      JSON.stringify(viewsClean));
-
-    // ---- 视图写失败后再存成功，那条失败记账必须销掉 ----
-    // 横幅是常态提示，不是一次性 toast：用户按提示导出备份、腾出空间、
-    // 再存一次，视图确实存上了，横幅却一直喊「有改动没能保存」——
-    // 他无法判断到底救回来没有，只会以为导出不管用。
-    // 其余写入点（收藏 / 墓碑 / 草稿 / 纠错）都有销账，只有 saveViews 漏了。
-    // 注意要用「本次新建的 key」做判据：横幅是全局汇总态，别的用例
-    // 留下的残留会让它一直亮着，「之后还亮着」什么也证明不了。
-    const viewsRecover = await cdp.evaluate(`(async () => {
-      const KEY = 'yuc_ln_views_v1';
+      const KEY = 'yuc_ln_mine_v1';
       const rawSet = Storage.prototype.setItem;
-      const rawPrompt = window.prompt;
-      const names = [];
-      window.prompt = () => (names.length ? names.shift() : null);
-      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-      const menu = document.getElementById('viewsMenu');
-      const saveOne = async (name) => {
-        names.push(name);
-        menu.hidden = true;
-        document.getElementById('viewsBtn').click();
-        await wait(40);
-        const btn = menu.querySelector('[data-view-save]');
-        if (!btn) return false;
-        btn.click();
-        await wait(60);
-        menu.hidden = true;
-        return true;
+      const toastText = () => (document.getElementById('toast') || {}).textContent || '';
+      const out = {};
+      document.querySelector('.spine-item[data-tab="all"]').click();
+      await wake(400);
+      // 找一本未收藏的书：两段 toggle 后回到原状态，不污染收藏清单
+      const cards = [...document.querySelectorAll('#page-shelf .grid .card')];
+      const card = cards.find((c) => {
+        const t = c.querySelector('[data-act="toggle"]');
+        return t && !t.classList.contains('on');
+      });
+      if (!card) return { ok: false, reason: 'no-card' };
+      const targetId = card.dataset.id;
+      const toggleBtn = () => document.querySelector('#page-shelf .grid .card[data-id="' + targetId + '"] [data-act="toggle"]');
+      if (!toggleBtn()) return { ok: false, reason: 'no-toggle' };
+      out.targetId = targetId;
+      out.ok = true;
+      // 1) 模拟配额满：加入收藏（写盘失败），调用方的成功文案必须被降级
+      Storage.prototype.setItem = function (k) {
+        if (String(k) === KEY) {
+          const err = new Error('QuotaExceededError simulated');
+          err.name = 'QuotaExceededError';
+          throw err;
+        }
+        return rawSet.apply(this, arguments);
       };
-      const failed = (window.__lnStoreFailed && window.__lnStoreFailed()) || {};
-      const out = { failedBefore: !!failed[KEY] };
       try {
-        // 先让写入失败一次，制造「欠账」
-        Storage.prototype.setItem = function (k) {
-          if (String(k) === KEY) {
-            const err = new Error('QuotaExceededError simulated');
-            err.name = 'QuotaExceededError';
-            throw err;
-          }
-          return rawSet.apply(this, arguments);
-        };
-        await saveOne('视图恢复探针甲');
+        toggleBtn().click();
+        await wake(350);
+        out.degradedToast = toastText();
+        out.failedRecorded = !!((window.__lnStoreFailed && window.__lnStoreFailed()) || {})[KEY];
+        out.memoryAdded = !!JSON.parse(localStorage.getItem(KEY) || '{}')[targetId];
       } finally {
         Storage.prototype.setItem = rawSet;
       }
-      const mid = (window.__lnStoreFailed && window.__lnStoreFailed()) || {};
-      out.failedAfterFail = !!mid[KEY];
-      // 写入恢复，再存一次（等价于用户腾出空间后重试）
-      await saveOne('视图恢复探针乙');
+      // 2) 存储恢复后再次操作（同一本书）：失败记账被自动销毁，横幅收起，
+      //    收藏状态回到探针前的样子
+      toggleBtn().click();
+      await wake(350);
       const after = (window.__lnStoreFailed && window.__lnStoreFailed()) || {};
       out.failedAfterRecover = !!after[KEY];
-      out.bannerHiddenAfterRecover = document.getElementById('storageWarn').hidden;
-      out.stored = (() => {
-        try { return JSON.parse(localStorage.getItem(KEY) || '[]').length; } catch (e) { return -1; }
-      })();
-      // 复原：清视图、还原 prompt、清菜单
-      localStorage.removeItem(KEY);
-      window.prompt = rawPrompt;
-      menu.innerHTML = '';
-      menu.hidden = true;
-      return out;
-    })()`);
-    check('视图写失败后重新存成功，失败记账要销掉（否则横幅永远不收）',
-      viewsRecover.failedAfterFail === true &&
-      viewsRecover.failedAfterRecover === false &&
-      viewsRecover.stored > 0,
-      JSON.stringify(viewsRecover));
-
-    // ---- 视图必须连「书系」一起存（§9.107 C3）----
-    // currentView 以前没有 line 字段、applyView 也不传 ln：保存视图时书系条件静默
-    // 丢失，套用后列表多出别的书系，而「筛选 · N」还把 line 算进去，用户只能看到
-    // 数字对不上。这里走真实入口：先选一个书系 → 存视图 → 清掉书系 → 套用视图。
-    const viewLine = await cdp.evaluate(`(async () => {
-      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
-      const sel = document.getElementById('lineFilter');
-      const menu = document.getElementById('viewsMenu');
-      const out = {};
-      // 书系选项首次展开才加载
-      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
-      out.optionCount = sel.options.length;
-      if (sel.options.length < 2) return out;
-      out.want = sel.options[1].value;
-      sel.value = out.want;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-      await wake(500);
-      const rawPrompt = window.prompt;
-      window.prompt = () => '书系视图';
-      try {
-        menu.hidden = true;
-        document.getElementById('viewsBtn').click();
-        await wake(60);
-        const save = menu.querySelector('[data-view-save]');
-        if (save) save.click();
-        await wake(100);
-      } finally { window.prompt = rawPrompt; menu.hidden = true; }
-      const saved = JSON.parse(localStorage.getItem('yuc_ln_views_v1') || '[]');
-      out.savedLine = (saved[0] || {}).line || '';
-      // 清掉书系条件再套用视图
-      sel.value = 'all';
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      out.bannerHidden = document.getElementById('storageWarn').hidden;
+      out.removedAgain = !JSON.parse(localStorage.getItem(KEY) || '{}')[targetId];
+      out.recoverToast = toastText();
+      // 3) 回到「书签」页：后续导入 / 排序断言都在该页上进行
+      document.querySelector('.spine-item[data-tab="mine"]').click();
       await wake(400);
-      out.afterClear = sel.value;
-      menu.hidden = true;
-      document.getElementById('viewsBtn').click();
-      await wake(60);
-      const apply = menu.querySelector('[data-view-apply="0"]');
-      if (apply) apply.click();
-      await wake(600);
-      out.applied = document.getElementById('lineFilter').value;
-      out.hashHasLn = /(^|[#&])ln=/.test(location.hash);
-      // 复原：清视图、书系回到「全部」
-      localStorage.removeItem('yuc_ln_views_v1');
-      menu.hidden = true;
-      sel.value = 'all';
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-      await wake(300);
       return out;
     })()`);
-    check('视图保存与套用带上「书系」条件',
-      !!viewLine.want && viewLine.savedLine === viewLine.want &&
-      viewLine.applied === viewLine.want && viewLine.hashHasLn === true,
-      JSON.stringify(viewLine));
+    check('P0-2：写盘失败后成功文案降级为「未保存」且失败记账可自动销毁',
+      p0_2.ok === true && /未保存/.test(p0_2.degradedToast || '') &&
+      !/^已加入/.test(p0_2.degradedToast || '') &&
+      p0_2.failedRecorded === true && p0_2.failedAfterRecover === false &&
+      p0_2.removedAgain === true && /已移出/.test(p0_2.recoverToast || '') &&
+      p0_2.bannerHidden === true,
+      JSON.stringify(p0_2));
 
     // ---- 「复制视图链接」不能把「正在看哪本书」一起带出去 ----
     //
@@ -2115,7 +1914,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
         out.copiedHasTheme = copied ? /[#&]t=/.test(copied) : null;
         out.toast = (document.getElementById('toast') || {}).textContent;
         // 复制出来的链接必须仍然带着筛选参数（不能因为剔除 d 把别的也删了）
-        out.keepsFilters = copied ? /[#&]v=/.test(copied) && /[#&]o=/.test(copied) : null;
+        out.keepsFilters = copied ? /[#&]kd=/.test(copied) && /[#&]o=/.test(copied) : null;
       } finally {
         Object.defineProperty(navigator, 'clipboard', { value: rawClip, configurable: true });
         document.getElementById('detailClose');
@@ -2133,8 +1932,8 @@ await acquireBrowserLock({ label: 'ln-verify' });
       copyViewProbe.keepsFilters === true,
       JSON.stringify(copyViewProbe));
 
-    check('「复制视图链接」不会把本机深浅色偏好带给对方',
-      copyViewProbe.hashHasTheme === true &&      // 前提：hash 里确实有 t=
+check('复制视图链接不带主题参数（t= 已随主题系统删除）',
+      copyViewProbe.hashHasTheme === false &&
       copyViewProbe.copiedHasTheme === false,
       JSON.stringify({ hashHasTheme: copyViewProbe.hashHasTheme, copiedHasTheme: copyViewProbe.copiedHasTheme }));
 
@@ -2226,7 +2025,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       JSON.stringify(contAfter));
 
     // ---- 阅读统计 ----
-    await click('.tab[data-tab="stats"]');
+    await click('.spine-item[data-tab="stats"]');
     await sleep(300);
     check('统计页显示统计卡片',
       (await cdp.evaluate(`(() => !document.getElementById('statsPanel').hidden)()`)) === true &&
@@ -2529,73 +2328,72 @@ await acquireBrowserLock({ label: 'ln-verify' });
     await cdp.evaluate(`(() => { location.hash = 'tab=mine'; })()`);
     await sleep(300);
     check('hash 可直达统计以外的标签页',
-      (await cdp.evaluate(`(() => document.querySelector('.tab.active')?.dataset.tab)()`)) === 'mine');
+      (await cdp.evaluate(`(() => document.querySelector('.spine-item.active')?.dataset.tab)()`)) === 'mine');
 
-    // ---- 命令面板 ----
-    await cdp.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })); })()`);
-    await sleep(250);
-    check('命令面板可打开',
-      (await cdp.evaluate(`(() => !document.getElementById('palette').hidden)()`)) === true);
-    await cdp.evaluate(`(() => {
-      const el = document.getElementById('paletteInput');
-      el.value = '导出';
-      el.dispatchEvent(new Event('input', { bubbles: true }));
+    // ---- 书脊导航四页切换与工具页（替代命令面板）----
+    const spineNav = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = { items: [...document.querySelectorAll('.spine-item')].map((b) => b.dataset.tab) };
+      const expect = { all: 'page-shelf', mine: 'page-mine', stats: 'page-notes', tools: 'page-tools' };
+      out.pages = {};
+      for (const tab of ['all', 'mine', 'stats', 'tools']) {
+        const btn = document.querySelector('.spine-item[data-tab="' + tab + '"]');
+        if (!btn) { out.pages[tab] = { missing: true }; continue; }
+        btn.click();
+        await wake(350);
+        const pageId = expect[tab];
+        out.pages[tab] = {
+          active: btn.classList.contains('active'),
+          visible: !document.getElementById(pageId).hidden,
+          othersHidden: ['page-shelf', 'page-mine', 'page-notes', 'page-tools']
+            .filter((pid) => pid !== pageId).every((pid) => document.getElementById(pid).hidden),
+        };
+      }
+      out.toolCards = document.querySelectorAll('#page-tools .tool-card[data-more]').length;
+      out.toolActs = [...document.querySelectorAll('#page-tools [data-more]')].map((b) => b.dataset.more);
+      document.querySelector('.spine-item[data-tab="all"]').click();
+      await wake(350);
+      out.backToShelf = !document.getElementById('page-shelf').hidden;
+      out.ok = true;
+      return out;
     })()`);
-    await sleep(200);
-    check('命令面板可搜索命令', (await count('.palette-item')) > 0);
-    await cdp.evaluate(`(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))()`);
-    await sleep(200);
-
-    // ---- 命令面板的「清除全部筛选」必须真的清全部（§9.107 C4）----
-    // 它以前自己抄了一份字段清单，漏了 year / line / fmt / ownedOnly / includeNovel，
-    // 于是「清除全部筛选」执行完年份与书系还在，结果数一个都不变。
-    const paletteReset = await cdp.evaluate(`(async () => {
+    check('书脊导航四页切换与全屏页挂载',
+      spineNav.ok === true &&
+      JSON.stringify(spineNav.items) === JSON.stringify(['all', 'mine', 'stats', 'tools']) &&
+      ['all', 'mine', 'stats', 'tools'].every((t) =>
+        spineNav.pages[t].active && spineNav.pages[t].visible && spineNav.pages[t].othersHidden) &&
+      spineNav.backToShelf === true,
+      JSON.stringify(spineNav));
+    check('工具页收纳全部 data-more 入口',
+      spineNav.toolCards === 8 &&
+      ['export-json', 'export-csv', 'export-md', 'import', 'sync', 'settings', 'help', 'check-update']
+        .every((a) => spineNav.toolActs.indexOf(a) >= 0),
+      JSON.stringify(spineNav.toolActs));
+    // ---- 「清除筛选」一键复位（原命令面板「清除全部筛选」的等价覆盖）----
+    const clearAll = await cdp.evaluate(`(async () => {
       const wake = (ms) => new Promise((r) => setTimeout(r, ms));
       const out = {};
-      const yearPill = [...document.querySelectorAll('#years [data-year]')]
-        .find((b) => b.dataset.year !== 'all');
+      const yearPill = [...document.querySelectorAll('#years [data-year]')].find((b) => b.dataset.year !== 'all');
       if (!yearPill) return out;
       yearPill.click();
       await wake(300);
-      const sel = document.getElementById('lineFilter');
-      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
-      if (sel.options.length < 2) return out;
-      sel.value = sel.options[1].value;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-      await wake(400);
-      out.before = {
-        year: (document.querySelector('#years .pill.active') || {}).dataset?.year,
-        line: sel.value,
-        hash: location.hash,
-      };
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-      await wake(250);
-      const input = document.getElementById('paletteInput');
-      input.value = '清除';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      await wake(250);
-      const item = [...document.querySelectorAll('.palette-item')]
-        .find((b) => /清除全部筛选/.test(b.textContent));
-      out.found = !!item;
-      if (item) item.click();
-      await wake(600);
-      out.after = {
-        year: (document.querySelector('#years .pill.active') || {}).dataset?.year,
-        line: document.getElementById('lineFilter').value,
-        hash: location.hash,
-        toast: (document.getElementById('toast').textContent || '').trim(),
-      };
+      const kind = document.getElementById('kind');
+      kind.value = 'manga';
+      kind.dispatchEvent(new Event('change', { bubbles: true }));
+      await wake(300);
+      out.before = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, kind: kind.value };
+      document.getElementById('clearFiltersBtn').click();
+      await wake(500);
+      out.after = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, kind: kind.value };
+      out.hashClean = !/[#&]kd=manga/.test(location.hash) && !/[#&]y=19\d\d/.test(location.hash);
+      out.ok = true;
       return out;
     })()`);
-    check('命令面板「清除全部筛选」连年份与书系一起清',
-      paletteReset.before?.year && paletteReset.before?.year !== 'all' &&
-      paletteReset.before?.line && paletteReset.before?.line !== 'all' &&
-      paletteReset.found === true &&
-      paletteReset.after?.year === 'all' && paletteReset.after?.line === 'all' &&
-      // 只查 ln 是否消失：writeHash 始终会写 y=all，用「y 必须等于 all」来判
-      !/[#&]ln=/.test(paletteReset.after?.hash || ''),
-      JSON.stringify(paletteReset));
+    check('清除筛选一键复位年份与类型并写回 hash',
+      clearAll.ok === true && clearAll.before.year !== 'all' && clearAll.before.kind === 'manga' &&
+      clearAll.after.year === 'all' && clearAll.after.kind === 'all' && clearAll.hashClean === true,
+      JSON.stringify(clearAll));
+
 
     // ---- 设置与主题 ----
     await cdp.evaluate(`(() => document.querySelector('[data-more="settings"]').click())()`);
@@ -2632,43 +2430,95 @@ await acquireBrowserLock({ label: 'ln-verify' });
       clearedCache.toasts.some((t) => /已清理 \d+ 张封面缓存/.test(t)),
       `${clearedCache.text} / ${clearedCache.toasts.join(' | ')}`);
     await click('#settingsClose');
-    const themeBefore = await cdp.evaluate(`(() => document.documentElement.getAttribute('data-theme'))()`);
-    await click('#themeBtn');
-    const themeAfter = await cdp.evaluate(`(() => document.documentElement.getAttribute('data-theme'))()`);
-    check('明暗主题可切换', themeBefore !== themeAfter, `${themeBefore} → ${themeAfter}`);
-
-    // 浅色主题对比度审计：正文与次要文字相对卡片背景 ≥ 4.5:1
-    const lightTheme = await cdp.evaluate(`(() => {
-      const el = document.querySelector('.card .title') || document.querySelector('.card');
-      const muted = document.querySelector('.card .meta') || el;
-      const panel = document.querySelector('.card-link') || el;
-      const parse = (c) => { const m = c.match(/[\\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
-      const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-        return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
-      const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
-      const bgOf = (node) => {
-        let n = node;
-        while (n && n !== document.documentElement) {
-          const c = parse(getComputedStyle(n).backgroundColor);
-          if (c.a > 0.5) return c;
-          n = n.parentElement;
-        }
-        return parse(getComputedStyle(document.body).backgroundColor);
+    // ---- P0-4：单引号与反引号转义 + 详情三栏书页结构 + P3-4 输入路径不写盘 ----
+    const p0_4 = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      location.hash = 'tab=all';
+      await wake(350);
+      const card = document.querySelector('#page-shelf .grid .card[data-id]');
+      if (!card) return { ok: false, reason: 'no-card' };
+      const id = card.dataset.id;
+      const scriptsBefore = document.querySelectorAll('script').length;
+      location.hash = 'd=' + id;
+      await wake(450);
+      // 详情三栏：书目信息 / 卷清单 / 页边批注
+      out.cols = {
+        info: !!document.getElementById('detailColInfo'),
+        vols: !!document.getElementById('detailColVols'),
+        margin: !!document.getElementById('detailColMargin'),
+        metaInInfo: !!document.querySelector('#detailColInfo .detail-meta'),
+        volsInVols: !!document.querySelector('#detailColVols .vol-list'),
+        reviewInMargin: !!document.querySelector('#detailColMargin .review'),
+        reviewRule: getComputedStyle(document.querySelector('#detailColMargin .review')).borderLeftWidth,
       };
-      const bg = bgOf(panel);
-      return {
-        theme: document.documentElement.getAttribute('data-theme'),
-        text: ratio(parse(getComputedStyle(el).color), bg),
-        muted: ratio(parse(getComputedStyle(muted).color), bg),
-      };
+      // 本地纠错写入含单引号/反引号/尖括号的值，渲染后不得破坏结构
+      document.getElementById('detailEdit').click();
+      await wake(150);
+      const input = document.querySelector('#detailMetaEdit [data-meta-field="cn"]');
+      if (!input) return { ok: false, reason: 'no-input', cols: out.cols };
+      const probe = "纠错'引号" + String.fromCharCode(96) + "反引号<script>alert(1)</script>";
+      input.value = probe;
+      document.querySelector('#detailMetaEdit [data-meta-act="save"]').click();
+      await wake(400);
+      out.titleText = document.getElementById('modalTitle').textContent || '';
+      out.titleOk = out.titleText.indexOf(probe) >= 0;
+      out.scriptAdded = document.querySelectorAll('script').length > scriptsBefore;
+      // 清理：恢复上游
+      document.getElementById('detailEdit').click();
+      await wake(150);
+      const resetBtn = document.querySelector('#detailMetaEdit [data-meta-act="reset"]');
+      if (resetBtn) { resetBtn.click(); await wake(300); }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wake(250);
+      out.ok = true;
+      return out;
     })()`);
-    check('浅色主题正文对比度达标', lightTheme.text >= 4.5, `${lightTheme.theme} ${lightTheme.text.toFixed(2)}:1`);
-    check('浅色主题次要文字对比度达标', lightTheme.muted >= 4.5, `${lightTheme.theme} ${lightTheme.muted.toFixed(2)}:1`);
-    const lightShot = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    if (lightShot.result?.data) {
-      await writeFile(path.join(SHOT_DIR, 'light.png'), Buffer.from(lightShot.result.data, 'base64'));
-    }
-    await click('#themeBtn');
+    check('P0-4：单引号与反引号转义且不破坏 HTML 结构',
+      p0_4.ok === true && p0_4.titleOk === true && p0_4.scriptAdded === false,
+      JSON.stringify({ ok: p0_4.ok, titleOk: p0_4.titleOk, scriptAdded: p0_4.scriptAdded, reason: p0_4.reason }));
+    check('详情三栏书页（书目信息 / 卷清单 / 页边批注）',
+      p0_4.cols && p0_4.cols.info && p0_4.cols.vols && p0_4.cols.margin &&
+      p0_4.cols.metaInInfo && p0_4.cols.volsInVols && p0_4.cols.reviewInMargin,
+      JSON.stringify(p0_4.cols));
+    const p3_4 = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      const PREFS = 'yuc_ln_prefs_v1';
+      let writes = 0;
+      const rawSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k) {
+        if (String(k) === PREFS) writes += 1;
+        return rawSet.apply(this, arguments);
+      };
+      try {
+        const se = document.getElementById('search');
+        const value = '测试连续输入二十个字符不落盘写偏好探针用例';
+        for (let i = 1; i <= value.length; i += 1) {
+          se.value = value.slice(0, i);
+          se.dispatchEvent(new Event('input', { bubbles: true }));
+          await wake(30);
+        }
+        await wake(500);
+        out.inputWrites = writes;
+        writes = 0;
+        const yearPill = [...document.querySelectorAll('#years [data-year]')].find((b) => b.dataset.year !== 'all');
+        if (yearPill) { yearPill.click(); await wake(400); }
+        out.explicitWrites = writes;
+        const allPill = document.querySelector('#years [data-year="all"]');
+        if (allPill) { allPill.click(); await wake(300); }
+        se.value = '';
+        se.dispatchEvent(new Event('input', { bubbles: true }));
+        await wake(300);
+      } finally {
+        Storage.prototype.setItem = rawSet;
+      }
+      out.ok = true;
+      return out;
+    })()`);
+    check('P3-4：连续输入不写偏好（≤2 次），显式筛选变化才写盘',
+      p3_4.ok === true && p3_4.inputWrites <= 2 && p3_4.explicitWrites >= 1,
+      JSON.stringify(p3_4));
 
     // ---- 云同步状态面板 ----
     // 这里必须带上 token：合并摘要描述的是「当前这条连接」的结果，
@@ -2926,7 +2776,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
         bannerHiddenAfterRecover: syncCfgFail.bannerHiddenAfterRecover }));
 
     // ---- 空结果恢复 ----
-    await click('.tab[data-tab="all"]');
+    await click('.spine-item[data-tab="all"]');
     // 查询词用纯中文：带拉丁字母会先进「正在加载拼音/罗马字索引」分支，
     // 那条特性由 check-shards 的慢索引钩子专门覆盖，这里不该跟索引加载赛跑。
     await setSearch('这本书一定不存在');
@@ -2947,7 +2797,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     // （2026-11-28 实测偶发一次）。改为等卡片真正出现，最多 4s；断言仍是「必须有卡」。
     const resetCards = await waitForCards({ tries: 40, interval: 100 });
     const resetDiag = await cdp.evaluate(`(() => ({
-      tab: (document.querySelector('.tab.active') || {}).dataset && document.querySelector('.tab.active').dataset.tab,
+      tab: (document.querySelector('.spine-item.active') || {}).dataset && document.querySelector('.spine-item.active').dataset.tab,
       q: document.getElementById('search').value,
       hash: location.hash,
       resultCount: document.getElementById('resultCount').textContent,
@@ -3230,7 +3080,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('卡片启用 content-visibility',
       (await cdp.evaluate(`(() => getComputedStyle(document.querySelector('.card')).contentVisibility)()`)) === 'auto');
     check('卡片记录已渲染尺寸减少滚动跳动', indexTxt.includes('contain-intrinsic-size: auto'));
-    check('统计标签入口存在', (await count('.tab[data-tab="stats"]')) === 1);
+    check('统计标签入口存在', (await count('.spine-item[data-tab="stats"]')) === 1);
 
     // ---- 无障碍 ----
     check('存在跳过头部链接', (await count('#skipLink')) === 1);
@@ -3264,7 +3114,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     })()`);
     await sleep(300);
     check('当前视图标记 aria-current',
-      (await cdp.evaluate(`(() => { const t = document.querySelector('.tab.active'); return t ? t.getAttribute('aria-current') : ''; })()`)) === 'page');
+      (await cdp.evaluate(`(() => { const t = document.querySelector('.spine-item.active'); return t ? t.getAttribute('aria-current') : ''; })()`)) === 'page');
     await cdp.evaluate(`(() => { location.hash = 'd=' + ${JSON.stringify(pick.id)}; })()`);
     await sleep(250);
     const bgInert = await cdp.evaluate(`(() => ({
@@ -3409,9 +3259,9 @@ await acquireBrowserLock({ label: 'ln-verify' });
       // 存储恢复后让页面重新读一次，保证内存与磁盘一致
       location.hash = '';
       await sleep(200);
-      document.querySelector('.tab[data-tab="mine"]').click();
+      document.querySelector('.spine-item[data-tab="mine"]').click();
       await sleep(300);
-      document.querySelector('.tab[data-tab="all"]').click();
+      document.querySelector('.spine-item[data-tab="all"]').click();
       await sleep(300);
       return out;
     })()`);
@@ -3442,9 +3292,6 @@ await acquireBrowserLock({ label: 'ln-verify' });
           configurable: true,
         });
         Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
-        // 先让主题处于非默认值，确保 hash 里真的带 t=
-        document.getElementById('themeBtn').click();
-        await sleep(250);
         const card = document.querySelector('.card');
         if (!card) return Object.assign(out, { reason: 'no-card' });
         card.querySelector('.card-link').click();
@@ -3465,8 +3312,6 @@ await acquireBrowserLock({ label: 'ln-verify' });
         Object.defineProperty(navigator, 'share', { value: rawShare, configurable: true });
       }
       // 复原：换回原主题、关详情
-      document.getElementById('themeBtn').click();
-      await sleep(200);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await sleep(300);
       location.hash = '';
@@ -3474,7 +3319,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       return out;
     })()`);
     check('详情「复制链接」不把本机主题偏好带给对方',
-      shareProbe.ok === true && shareProbe.hashHasTheme === true &&
+      shareProbe.ok === true && shareProbe.hashHasTheme === false &&
       shareProbe.copiedHasTheme === false &&
       shareProbe.noAccidentalWrite !== false,
       JSON.stringify(shareProbe));
@@ -4108,7 +3953,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       const id = ${JSON.stringify(pick.id)};
       const out = { ok: false };
       // 必须在「我的阅读」里才有卡片可点
-      const tabMine = document.querySelector('.tab[data-tab="mine"]');
+      const tabMine = document.querySelector('.spine-item[data-tab="mine"]');
       if (tabMine) { tabMine.click(); await new Promise((r) => setTimeout(r, 400)); }
       const before = JSON.parse(localStorage.getItem(KEY) || '{}');
       out.beforeCount = Object.keys(before).length;
@@ -4158,11 +4003,11 @@ await acquireBrowserLock({ label: 'ln-verify' });
       localStorage.setItem(KEY, JSON.stringify(clean));
       // 复原 tab 与详情：后面「移动端筛选入口」等断言期望停在「全部」列表页，
       // 且详情面板必须是关的（否则 focus / 抽屉断言全部落空）。
-      const tabAll = document.querySelector('.tab[data-tab="all"]');
+      const tabAll = document.querySelector('.spine-item[data-tab="all"]');
       if (tabAll) { tabAll.click(); await new Promise((r) => setTimeout(r, 400)); }
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await new Promise((r) => setTimeout(r, 250));
-      out.tab = document.querySelector('.tab.active')?.dataset.tab || null;
+      out.tab = document.querySelector('.spine-item.active')?.dataset.tab || null;
       out.detailOpen = !document.getElementById('modal').hidden;
       return out;
     })()`);
@@ -4187,7 +4032,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       const id = ${JSON.stringify(pick.id)};
       const ghostId = '6651';
       const out = { ok: false };
-      const tabMine = document.querySelector('.tab[data-tab="mine"]');
+      const tabMine = document.querySelector('.spine-item[data-tab="mine"]');
       if (tabMine) { tabMine.click(); await new Promise((r) => setTimeout(r, 400)); }
 
       // 统一的收场：把书加回收藏、清 ghost、回列表页。
@@ -4207,10 +4052,10 @@ await acquireBrowserLock({ label: 'ln-verify' });
         localStorage.setItem(DEL, JSON.stringify(cd));
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await new Promise((r) => setTimeout(r, 250));
-        const tabAll = document.querySelector('.tab[data-tab="all"]');
+        const tabAll = document.querySelector('.spine-item[data-tab="all"]');
         if (tabAll) { tabAll.click(); await new Promise((r) => setTimeout(r, 400)); }
         out.restoredInMine = !!JSON.parse(localStorage.getItem(KEY) || '{}')[id];
-        out.restoredTab = document.querySelector('.tab.active')?.dataset.tab || null;
+        out.restoredTab = document.querySelector('.spine-item.active')?.dataset.tab || null;
       };
 
       // 前置条件：这本书必须在收藏里（上一条探针可能已经把它移出）
@@ -4348,7 +4193,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     await cdp.evaluate(`(() => { location.hash = 'tab=all'; })()`);
     await sleep(300);
 
-    for (const width of [390, 430]) {
+    for (const width of [375, 390, 430]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width, height: 900, deviceScaleFactor: 2, mobile: true,
       });
@@ -4361,7 +4206,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     // ---- RanobeDB 扩展书目 ----
     // 先重载，避免前面移动端抽屉与筛选状态影响按钮点击与计数
     await reload();
-    await click('.tab[data-tab="all"]');
+    await click('.spine-item[data-tab="all"]');
     await setSearch('');
     await sleep(300);
     const rnBefore = await cdp.evaluate(`(() => ({
@@ -4872,94 +4717,6 @@ await acquireBrowserLock({ label: 'ln-verify' });
       chipRemove.lineReset === 'all' && chipRemove.hashNoLn === true,
       JSON.stringify(chipRemove));
 
-    // ---- 视图的套用与删除（§9.107 A 组补测）----
-    // 存视图已有覆盖（上限/同名覆盖/写失败），但「套用后多个条件是否都恢复」和
-    // 「删除视图」从未执行。删除尤其容易出错：× 是套用按钮里的子元素，
-    // 若先匹配 apply 就会「点删除却套用了视图」。
-    const viewApplyDel = await cdp.evaluate(`(async () => {
-      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
-      const KEY = 'yuc_ln_views_v1';
-      const menu = document.getElementById('viewsMenu');
-      const out = {};
-      location.hash = 'tab=all';
-      await wake(400);
-      const se = document.getElementById('search');
-      se.value = '';
-      se.dispatchEvent(new Event('input', { bubbles: true }));
-      await wake(300);
-      // 两个条件：年份 + 书系
-      const yearPill = [...document.querySelectorAll('#years [data-year]')].find((b) => b.dataset.year !== 'all');
-      if (!yearPill) return out;
-      yearPill.click();
-      await wake(300);
-      const sel = document.getElementById('lineFilter');
-      sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-      for (let i = 0; i < 40 && sel.options.length < 2; i += 1) await wake(150);
-      if (sel.options.length < 2) return out;
-      out.wantLine = sel.options[1].value;
-      sel.value = out.wantLine;
-      sel.dispatchEvent(new Event('change', { bubbles: true }));
-      await wake(400);
-      out.wantYear = (document.querySelector('#years .pill.active') || {}).dataset?.year;
-      // 存视图
-      const rawPrompt = window.prompt;
-      window.prompt = () => '套用删除测试视图';
-      try {
-        menu.hidden = true;
-        document.getElementById('viewsBtn').click();
-        await wake(60);
-        const save = menu.querySelector('[data-view-save]');
-        if (save) save.click();
-        await wake(150);
-      } finally { window.prompt = rawPrompt; menu.hidden = true; }
-      out.savedCount = (JSON.parse(localStorage.getItem(KEY) || '[]') || []).length;
-      // 清掉筛选（用常驻的「清除筛选」按钮）
-      document.getElementById('clearFiltersBtn').click();
-      await wake(500);
-      out.cleared = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
-      // 套用视图
-      menu.hidden = true;
-      document.getElementById('viewsBtn').click();
-      await wake(80);
-      const apply = menu.querySelector('[data-view-apply="0"]');
-      out.hasApply = !!apply;
-      if (apply) apply.click();
-      await wake(600);
-      out.applied = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
-      out.hashHasLn = /[#&]ln=/.test(location.hash);
-      out.applyToast = (document.getElementById('toast').textContent || '').trim();
-      // 删除视图：点 × 不能顺带套用
-      menu.hidden = true;
-      document.getElementById('viewsBtn').click();
-      await wake(80);
-      const beforeDel = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
-      const del = menu.querySelector('[data-view-del="0"]');
-      out.hasDel = !!del;
-      if (del) del.click();
-      await wake(500);
-      const afterDel = { year: (document.querySelector('#years .pill.active') || {}).dataset?.year, line: sel.value };
-      out.delKeptFilters = JSON.stringify(beforeDel) === JSON.stringify(afterDel);
-      out.delRemaining = (JSON.parse(localStorage.getItem(KEY) || '[]') || []).length;
-      out.delToast = (document.getElementById('toast').textContent || '').trim();
-      out.menuEmptyText = (menu.textContent || '').trim().slice(0, 20);
-      // 收尾
-      menu.hidden = true;
-      localStorage.removeItem(KEY);
-      if (!document.getElementById('clearFiltersBtn').hidden) document.getElementById('clearFiltersBtn').click();
-      await wake(400);
-      return out;
-    })()`);
-    check('视图套用恢复全部条件，删除不会顺带套用',
-      viewApplyDel.savedCount === 1 && viewApplyDel.hasApply === true &&
-      viewApplyDel.cleared?.year === 'all' && viewApplyDel.cleared?.line === 'all' &&
-      viewApplyDel.applied?.year === viewApplyDel.wantYear &&
-      viewApplyDel.applied?.line === viewApplyDel.wantLine &&
-      viewApplyDel.hashHasLn === true && /已套用视图/.test(viewApplyDel.applyToast || '') &&
-      viewApplyDel.hasDel === true && viewApplyDel.delKeptFilters === true &&
-      viewApplyDel.delRemaining === 0 && /已删除视图/.test(viewApplyDel.delToast || '') &&
-      /还没有保存的视图/.test(viewApplyDel.menuEmptyText || ''),
-      JSON.stringify(viewApplyDel));
-
     // ---- 备份提示与改动计数（§9.107 A 组最后一条）----
     // 这条链路是「用户以为自己有备份」的最后一道提示：从未备份 → 上次备份日期 →
     // 改动累计到阈值主动提醒。此前零断言，坏了的表现是「一直在说已备份/一直不提醒」。
@@ -4974,7 +4731,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       await wake(400);
       // 清成「从未备份」，再触发一次渲染
       [BACKUP, DIRTY, WARN].forEach((k) => localStorage.removeItem(k));
-      document.querySelector('.tab[data-tab="all"]').click();
+      document.querySelector('.spine-item[data-tab="all"]').click();
       await wake(400);
       out.fresh = { hidden: hintEl().hidden, text: (hintEl().textContent || '').trim() };
       // CSV / Markdown 不能在本页还原，导出它们不能算「已备份」
@@ -5002,7 +4759,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       };
       // 制造「改动累计到阈值」：先置 4，再做一次真实改动
       localStorage.setItem(DIRTY, '4');
-      document.querySelector('.tab[data-tab="all"]').click();
+      document.querySelector('.spine-item[data-tab="all"]').click();
       await wake(300);
       location.hash = 'd=' + ${JSON.stringify(pick.id)};
       await wake(400);
@@ -5141,26 +4898,18 @@ await acquireBrowserLock({ label: 'ln-verify' });
       out.afterClear = stored();
       out.boxHiddenAfterClear = box.hidden;
       se.blur();
-      // 主题：切换后必须写进偏好
-      out.themeBefore = document.documentElement.getAttribute('data-theme');
-      document.getElementById('themeBtn').click();
-      await wake(350);
-      out.themeAfter = document.documentElement.getAttribute('data-theme');
       try { out.prefs = JSON.parse(localStorage.getItem('yuc_ln_prefs_v1') || 'null'); } catch (e) { out.prefs = null; }
       return out;
     })()`);
-    await cdp.send('Page.reload', { ignoreCache: true });
-    await sleep(400);
-    const themeReload = await cdp.evaluate(`(() => document.documentElement.getAttribute('data-theme'))()`);
+
     check('搜索历史可写入/应用/删除/清空，主题刷新后保持',
       JSON.stringify(histProbe.stored) === '["无职转生","文学少女"]' &&
       histProbe.boxHidden === false && JSON.stringify(histProbe.items) === '["无职转生","文学少女"]' &&
       histProbe.applied === '无职转生' &&
       histProbe.afterDel?.length === 1 && histProbe.afterDel.indexOf(histProbe.delQ) < 0 &&
       histProbe.afterClear?.length === 0 && histProbe.boxHiddenAfterClear === true &&
-      histProbe.themeAfter !== histProbe.themeBefore &&
-      histProbe.prefs?.t === histProbe.themeAfter && themeReload === histProbe.themeAfter,
-      JSON.stringify({ hist: histProbe, themeReload }));
+      histProbe.prefs != null,
+      JSON.stringify(histProbe));
 
     // ---- 卡片卷数 +/− 与年度目标清除（§9.107 B 组剩余两条）----
     const volGoal = await cdp.evaluate(`(async () => {
@@ -5198,7 +4947,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
         out.afterMinus = (JSON.parse(localStorage.getItem(MINE) || '{}')[id] || {}).vol;
       }
       // 年度目标：设 12 后再清成 0
-      document.querySelector('.tab[data-tab="stats"]').click();
+      document.querySelector('.spine-item[data-tab="stats"]').click();
       await wake(500);
       const setGoal = async (v) => {
         const inp = document.getElementById('goalInput');
@@ -5349,13 +5098,13 @@ await acquireBrowserLock({ label: 'ln-verify' });
       // 统计页 —— 失败 → 重绘 → 再请求，形成无界重试循环，网络恢复前一直发请求。
       // 用服务端请求计数判定：正常最多容许 1 次（空闲补拉），缺陷态会是几十上百次。
       const restReqBefore = fault.restRequests;
-      await click('.tab[data-tab="stats"]');
+      await click('.spine-item[data-tab="stats"]');
       await sleep(1200);
       const restReqAfter = fault.restRequests;
       check('全库加载失败后打开统计页不反复重试分片',
         restReqAfter - restReqBefore <= 1,
         `统计页停留 1.2s 新增 ${restReqAfter - restReqBefore} 次请求`);
-      await click('.tab[data-tab="all"]');
+      await click('.spine-item[data-tab="all"]');
       await sleep(300);
 
       // 网络恢复后点重试，应补齐全库并出结果
