@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-pKAVoX1lmtI7hzrAMQiuosmh1GC9qaR9qASrQ96bboE=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-DfhzLw0KOOPRVJ649/ZGWH0SIKFHWHh5v1tDFonSdkY=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -302,15 +302,38 @@ main.wrap { padding-top: 28px; }
 }
 .offlinebar[hidden], .notice[hidden] { display: none !important; }
 
-/* ---- 筛选区 ---- */
-.filters { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+/* ---- 筛选区：年份条 + 一行主筛选，次要条件收进「更多筛选」 ---- */
+.filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+/* 年份条：纸面索引条，不出现原生横向滚动条 */
 .years {
   display: flex;
-  gap: 6px;
+  gap: 2px;
   overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--rule);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-snap-type: x proximity;
 }
+.years::-webkit-scrollbar { display: none; }
+/* 右侧还有年份时，纸面边缘渐隐，提示可以继续横向翻 */
+.years.has-more {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent 100%);
+}
+.years .pill {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 6px 10px 4px;
+  min-height: 32px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  scroll-snap-align: start;
+}
+.years .pill:hover { color: var(--ink); border-bottom-color: var(--rule); }
+.years .pill.active { color: var(--vermilion); border-bottom-color: var(--vermilion); background: none; }
 .pill {
   border: 1px solid var(--rule);
   padding: 6px 12px;
@@ -327,7 +350,13 @@ main.wrap { padding-top: 28px; }
 .hint { color: var(--ink-2); font-size: 12px; }
 .spacer { flex: 1; }
 .linkbtn { color: var(--indigo); text-decoration: underline; padding: 0 2px; }
+/* 次要筛选（类型 / 书系 / 范围开关 / 复制视图）默认收起，主筛选保持一行 */
+.filters .adv-filter { display: none; }
 .filters.adv-open .adv-filter { display: inline-flex; }
+/* 移动端抽屉里全部摊开，不做二次折叠 */
+.filters.in-sheet .adv-filter { display: inline-flex; }
+/* 有次要条件生效时给「更多筛选」打标记，避免条件藏在折叠里看不见 */
+#advFilterToggle.has-active { border-color: var(--vermilion); color: var(--vermilion); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .chip {
@@ -463,26 +492,34 @@ body.sheet-open { overflow: hidden; }
   min-height: 2.8em;
 }
 .card .title mark { background: none; color: var(--vermilion); padding: 0; }
-.card .sub {
+/* 卡片正文只留两层：书名（两行封顶）+ 一行 meta；日文原名收进 hover */
+.card .meta {
+  font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-2);
+  margin-top: 3px;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.card .meta mark { background: none; color: var(--vermilion); padding: 0; }
+
+/* 底部操作收成一行：无框文字按钮 + 图标按钮，窄卡不再折成两行 */
+.ctools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 8px 8px; margin-top: auto; }
+.ctool {
+  flex: 0 0 auto;
+  border: none;
+  padding: 3px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  min-height: 26px;
   white-space: nowrap;
 }
-.card .meta { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); margin-top: 3px; }
-
-.ctools { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
-.ctool {
-  border: 1px solid var(--rule);
-  padding: 3px 8px;
-  font-size: 11px;
-  color: var(--ink-2);
-  min-height: 28px;
-}
-.ctool:hover { border-color: var(--ink-2); color: var(--ink); }
-.ctool.on { border-color: var(--vermilion); color: var(--vermilion); }
-.ctool.icon { padding-inline: 6px; }
+.ctool:hover { color: var(--ink); background: var(--paper-2); }
+.ctool[data-act="toggle"] { color: var(--ink); }
+.ctool.on, .ctool[data-act="toggle"].on { color: var(--vermilion); }
+.ctool.icon { width: 24px; padding: 0; }
 
 .selbox {
   position: absolute;
@@ -1258,7 +1295,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
       <button class="btn theme-toggle" id="helpBtn" type="button" aria-label="键盘快捷键帮助" title="键盘快捷键">?</button>
       <button class="btn filter-toggle" id="filterToggle" type="button" aria-expanded="false">筛选</button>
       <button class="btn iconbtn search-toggle" id="searchToggle" type="button" aria-label="打开搜索" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
       </button>
       <button class="btn iconbtn" id="moreBtn" type="button" aria-label="更多操作" aria-expanded="false">⋯</button>
       <div class="popmenu" id="moreMenu" hidden>
@@ -1311,7 +1348,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
         <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的阅读的条目，只看还没收藏的">隐藏已收藏</button>
         <button class="btn" id="clearFiltersBtn" type="button" hidden title="清除类型、题材、状态与搜索等筛选条件">清除筛选</button>
         <button class="btn adv-filter" id="copyViewBtn" type="button" title="复制包含当前筛选的链接">复制视图链接</button>
-        <button class="btn" id="advFilterToggle" type="button" aria-expanded="false">高级筛选</button>
+        <button class="btn" id="advFilterToggle" type="button" aria-expanded="false" title="类型、书系、范围开关与复制视图等次要筛选">更多筛选</button>
         <span class="spacer"></span>
         <span class="hint" id="dataHint"></span>
       </div>
@@ -4259,10 +4296,14 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     // 无封面时以书名首字占位（跳过开头的括号/引号），便于离线或封面失效时辨认
     var initial = String(titleText).replace(/^[\s「『《【(（"'“]+/, '').charAt(0) || '?';
     var title = highlightHtml(titleText, q);
-    var sub = x.cn && x.n && x.cn !== x.n ? highlightHtml(x.n, q) : '';
+    // 日文原名不再单独占一行：平时收进 hover（title），搜到原名时顶替 meta 行显示高亮，
+    // 保证「为什么这条命中」仍然看得见，卡片正文固定两层、封面与书名成为主体。
+    var jp = x.cn && x.n && x.cn !== x.n ? String(x.n) : '';
+    var sub = jp ? highlightHtml(jp, q) : '';
     var score = x.s ? Number(x.s).toFixed(1) : '';
     var total = Number(x.v) || 0;
     var meta = [dateText(x.d), total ? total + ' 卷' : ''].filter(Boolean).join(' · ');
+    var metaHtml = sub.indexOf('<mark>') >= 0 ? sub : escapeHtml(meta);
     var vol = entry ? Math.max(0, Number(entry.vol) || 0) : 0;
     // 书签：封面右侧朱红竖条，长度 = 已读卷 / 总卷（阶段 1 只立结构 class）
     var markHtml = entry && total > 0
@@ -4282,13 +4323,13 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     var selecting = state.bulk && state.tab === 'mine';
     var selected = selecting && bulkSel[id];
     var volJump = x.sv && !x.rn && Number(x.chn) > 0
-      ? '<button class="ctool" type="button" data-act="vols" title="查看该系列卷清单">子卷</button>'
+      ? '<button class="ctool icon" type="button" data-act="vols" aria-label="查看该系列卷清单" title="查看该系列卷清单">卷</button>'
       : '';
     var phHue = Number(String(x.i).slice(-3)) % 360;
     // 按当前视图的真实封面宽度声明 sizes，列表/看板下只取 200w 小图，减少长列表流量
     var coverSizes = '(max-width: 640px) 46vw, 210px';
 
-    return '<article class="card' + (picked ? ' picked' : '') + (selected ? ' selected' : '') + '" data-id="' + id + '" title="' + escapeHtml(titleText) + '">' +
+    return '<article class="card' + (picked ? ' picked' : '') + (selected ? ' selected' : '') + '" data-id="' + id + '" title="' + escapeHtml(titleText + (jp ? ' · ' + jp : '')) + '">' +
       (selecting ? '<button class="selbox" type="button" data-act="select" aria-label="选择《' + escapeHtml(titleText) + '》" aria-pressed="' + !!selected + '">✓</button>' : '') +
       '<a class="card-link" href="#d=' + id + '" tabindex="-1" aria-label="查看《' + escapeHtml(titleText) + '》详情">' +
         '<div class="cover' + (x.img ? '' : ' noimg') + '" style="--phh:' + phHue + '">' +
@@ -4308,8 +4349,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
         '</div>' +
         '<div class="body">' +
           '<div class="title">' + title + '</div>' +
-          '<div class="sub">' + sub + '</div>' +
-          '<div class="meta">' + escapeHtml(meta) + '</div>' +
+          '<div class="meta">' + metaHtml + '</div>' +
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
@@ -6617,7 +6657,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     var btn = $('advFilterToggle');
     if (!btn) return;
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    btn.textContent = open ? '收起高级筛选' : '高级筛选';
+    btn.textContent = open ? '收起更多筛选' : '更多筛选';
   }
 
   function openFilterSheet() {
