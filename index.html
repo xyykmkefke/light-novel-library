@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-DfhzLw0KOOPRVJ649/ZGWH0SIKFHWHh5v1tDFonSdkY=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-inRekDIoW8K0JipGt9iFFBtcrjrV9C5c9CzLo6Qb7D0=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -43,6 +43,9 @@
 
   --pad-y: 48px;
   --pad-x: 56px;
+
+  /* 极淡纸纹：5×5 平铺的一根 1px 横线。data URI（img-src 已含 data:），不用渐变、不用位图 */
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='5'%3E%3Cpath d='M0 4.5h5' stroke='%232e2418' stroke-opacity='.06' stroke-width='1'/%3E%3C/svg%3E");
 }
 
 /* ---- 基础 ---- */
@@ -439,17 +442,33 @@ body.sheet-open { overflow: hidden; }
   overflow: hidden;
   border-bottom: 1px solid var(--paper-edge);
 }
+/* 封面区：细线框 + 极淡纸纹 + 居中首字永远在底层（z-index:0），
+   封面图 z-index:1 载入后整幅盖住这三层 —— 缺图 / 加载失败 / 懒加载尚未发请求
+   （这三种情况都不会触发 error，占位若靠 .noimg 才显示就会变成空白米色矩形）
+   看起来是设计，而不是一个坏掉的矩形。零圆角、无渐变、无位图。 */
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--rule);
+  background-image: var(--paper-grain);
+  z-index: 0;
+  pointer-events: none;
+}
 .cover.noimg { display: grid; place-items: center; }
-.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
 .cover .ph {
   position: absolute; inset: 0;
   display: grid; place-items: center;
   font-family: var(--serif);
-  font-size: 44px;
+  font-size: 40px;
+  line-height: 1;
   color: var(--ink-2);
+  z-index: 0;
+  pointer-events: none;
 }
+/* 封面确实载入后首字退场（img 盖住即可，这里再省一次重绘） */
 .cover img.loaded ~ .ph { display: none; }
-.cover:not(.noimg) img + .ph { display: none; }
 .cover.noimg .ph { display: grid; }
 
 .badge {
@@ -480,22 +499,24 @@ body.sheet-open { overflow: hidden; }
   transition: height 200ms ease-out;
 }
 
-.card .body { padding: 6px 8px 8px; }
+/* 卡片正文只留两层：书名（两行封顶）+ 一行 meta；日文原名收进 hover。
+   行内宽度是 120px 卡片的硬约束：字号 / 行高 / 内边距各收一点，换两行里多排约两个字，
+   卡片反而矮 4px，不挤。完整书名与完整 meta 另放 title 属性，hover 可见。 */
+.card .body { padding: 6px 6px 8px; }
 .card .title {
   font-family: var(--serif);
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 2.8em;
+  min-height: 2.7em;
 }
 .card .title mark { background: none; color: var(--vermilion); padding: 0; }
-/* 卡片正文只留两层：书名（两行封顶）+ 一行 meta；日文原名收进 hover */
 .card .meta {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--ink-2);
   margin-top: 3px;
   white-space: nowrap;
@@ -4304,6 +4325,10 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     var total = Number(x.v) || 0;
     var meta = [dateText(x.d), total ? total + ' 卷' : ''].filter(Boolean).join(' · ');
     var metaHtml = sub.indexOf('<mark>') >= 0 ? sub : escapeHtml(meta);
+    // 卡片正文两行都会被截断：完整书名 / 完整 meta 放进 title，hover 可见。
+    // meta 行在「搜到原名」时顶替显示日文原名，这时 hover 给出原名 + 日期卷数全量。
+    var metaTip = sub.indexOf('<mark>') >= 0 ? jp + (meta ? ' · ' + meta : '') : meta;
+    var metaTipAttr = metaTip ? ' title="' + escapeHtml(metaTip) + '"' : '';
     var vol = entry ? Math.max(0, Number(entry.vol) || 0) : 0;
     // 书签：封面右侧朱红竖条，长度 = 已读卷 / 总卷（阶段 1 只立结构 class）
     var markHtml = entry && total > 0
@@ -4348,8 +4373,8 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
           markHtml +
         '</div>' +
         '<div class="body">' +
-          '<div class="title">' + title + '</div>' +
-          '<div class="meta">' + metaHtml + '</div>' +
+          '<div class="title" title="' + escapeHtml(titleText) + '">' + title + '</div>' +
+          '<div class="meta"' + metaTipAttr + '>' + metaHtml + '</div>' +
         '</div>' +
       '</a>' +
       '<div class="ctools">' +
