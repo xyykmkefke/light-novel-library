@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-pKAVoX1lmtI7hzrAMQiuosmh1GC9qaR9qASrQ96bboE=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -32,7 +32,7 @@
   --paper-2: #e6dabb;      /* 书脊底 / 页边 */
   --paper-edge: #d9cb9f;   /* 书口描边 */
   --ink: #2e2418;          /* 墨（暖黑） */
-  --ink-2: #6e6048;        /* 次要 */
+  --ink-2: #6a5c45;        /* 次要 */
   --rule: #cbbd95;         /* 横线 */
   --vermilion: #a63a2b;    /* 朱：书签、批注竖线、选中 */
   --indigo: #2f4858;       /* 靛：链接、作者标签、焦点 */
@@ -4294,7 +4294,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
         '<div class="cover' + (x.img ? '' : ' noimg') + '" style="--phh:' + phHue + '">' +
           (x.img ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + escapeHtml(x.img) + '"' +
             (coverSrcset(x.img) ? ' srcset="' + coverSrcset(x.img) + '" sizes="' + coverSizes + '"' : '') +
-            ' alt="" onload="this.parentElement.classList.add(\'loaded\')" onerror="this.style.display=\'none\';this.parentElement.classList.add(\'noimg\')">' : '') +
+            ' alt="">' : '') +
           '<span class="ph">' + escapeHtml(initial) + '</span>' +
           (score ? '<span class="badge score">' + score + '</span>' : '<span class="badge score none">暂无</span>') +
           (x.kind && hasOwn(KIND_LABEL, x.kind) ? '<span class="badge plat">' + escapeHtml(KIND_LABEL[x.kind]) + '</span>' : '') +
@@ -4928,7 +4928,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
           '" aria-label="继续阅读《' + escapeHtml(title) + '》，已读第 ' + vol + ' / ' + total + ' 卷">' +
           '<span class="cont-cover">' +
             (thumb ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' +
-              escapeHtml(thumb) + '" alt="" onerror="this.style.display=\'none\'">' : '') +
+              escapeHtml(thumb) + '" alt="">' : '') +
             '<span>' + escapeHtml(initial) + '</span></span>' +
           '<span class="cont-info"><span class="cont-title">' + escapeHtml(title) + '</span>' +
             '<span class="cont-meta">第 ' + vol + ' / ' + total + ' 卷</span>' +
@@ -5141,7 +5141,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
               '" title="查看《' + escapeHtml(title) + '》详情">' +
               '<span class="upnext-cover">' +
                 (thumb ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' +
-                  escapeHtml(thumb) + '" alt="" onerror="this.style.display=\'none\'">' : escapeHtml(initial)) +
+                  escapeHtml(thumb) + '" alt="">' : escapeHtml(initial)) +
               '</span>' +
               '<span class="upnext-main"><span class="upnext-title">' + escapeHtml(title) + '</span>' +
                 '<span class="upnext-why">' + escapeHtml(o.why) + '</span></span>' +
@@ -5380,6 +5380,30 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     html += '<button class="spine-more" type="button" data-spine-list="1">完整列表</button>';
     box.innerHTML = html;
   }
+
+  // ---- 封面 <img> 的加载完成 / 失败兜底（原内联 onload / onerror 属性）----
+  // CSP 的 script-src 去掉 'unsafe-inline' 之后，内联事件属性会被浏览器直接拦掉，
+  // 所以改成捕获阶段的事件委托：error / load 不冒泡，但捕获阶段能从 document 收到。
+  // 只认原来挂过属性的 5 类宿主，行为与内联写法等价：error 一律 display:none，
+  // 父元素是 .cover 时再加 noimg；load 只在父元素是 .cover 时加 loaded。
+  var COVER_HOST_SEL = '.cover, .cont-cover, .upnext-cover, .vol-cover, #detailCover';
+  function onCoverImgError(e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'IMG') return;
+    var p = t.parentElement;
+    if (!p || !p.matches || !p.matches(COVER_HOST_SEL)) return;
+    t.style.display = 'none';
+    if (p.classList.contains('cover')) p.classList.add('noimg');
+  }
+  function onCoverImgLoad(e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'IMG') return;
+    var p = t.parentElement;
+    if (!p || !p.classList || !p.classList.contains('cover')) return;
+    p.classList.add('loaded');
+  }
+  document.addEventListener('error', onCoverImgError, true);
+  document.addEventListener('load', onCoverImgLoad, true);
 
   $('spineShelf').addEventListener('click', function (e) {
     if (e.target.closest('[data-spine-list]')) {
@@ -5716,7 +5740,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     $('detailCover').innerHTML = item.img
       ? '<img src="' + escapeHtml(item.img) + '"' +
         (coverSrcset(item.img) ? ' srcset="' + coverSrcset(item.img) + '" sizes="(max-width: 640px) 42vw, 220px"' : '') +
-        ' decoding="async" alt="" onerror="this.style.display=\'none\'">'
+        ' decoding="async" alt="">'
       : '<span>无封面</span>';
     var detailTitle = item.cn || item.n || '未知书目';
     $('modalTitle').innerHTML = highlightHtml(detailTitle, keywordQuery());
@@ -6276,7 +6300,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
         '<span class="vol-check" aria-hidden="true">' + (isDone ? '✓' : '') + '</span>' +
         '<span class="vol-cover">' +
           (thumb ? '<img loading="lazy" decoding="async" src="' + escapeHtml(thumb) +
-            '" alt="" onerror="this.style.display=\'none\'">' : '') +
+            '" alt="">' : '') +
           '<i>' + escapeHtml(initial) + '</i></span>' +
         '<span class="vol-title">' + (title ? escapeHtml(title) : '<span class="vol-pending">卷 ' + escapeHtml(cid) + '</span>') +
         '</span>' +

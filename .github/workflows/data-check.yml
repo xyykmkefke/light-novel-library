@@ -27,6 +27,8 @@ jobs:
         run: npm run test-merge
       - name: 部署边界校验
         run: npm run check-deploy
+      - name: CSP 内联脚本哈希门禁
+        run: npm run check-csp
       - name: 安装 Chromium
         uses: browser-actions/setup-chrome@v1
         with:
@@ -36,6 +38,10 @@ jobs:
         env:
           CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: node scripts/verify.mjs
+      - name: 文字可见度审计门禁
+        env:
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: npm run audit -- --check
       - name: 分片失败三态回归
         env:
           CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}

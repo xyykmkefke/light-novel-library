@@ -2963,36 +2963,43 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     // 它照样 PASS；而缓存会被删光（或永不回收，一路涨到配额满）。
     // 这正是验收最该防的那类断言：绿着，但什么都没守住。
     //
-    // 换成执行真实代码：fetch 出 sw.js 源码 → <script> 注入沙箱执行 → 拿回真正的
+    // 换成执行真实代码：用 <script src> 加载真实的 sw.js 执行 → 拿回真正的
     // trimImageCache 和 IMG_LIMIT → 喂一份真实形态的 key 列表 → 看它删了什么。
     // 不在测试里重写判断逻辑，否则测的是测试自己的实现。
     //
-    // 站点 CSP 是 script-src 'self' 'unsafe-inline'，不含 unsafe-eval，
-    // new Function / eval 会被拒（EvalError），所以走 <script> 标签注入。
-    // 这条断言因此也没有绕过任何安全策略。
+    // 站点 CSP 的 script-src 去掉 'unsafe-inline' 之后只剩 'self' + 内联脚本哈希，
+    // 且不含 unsafe-eval：textContent 的 <script> 与 new Function / eval 都会被拒。
+    // 所以这里改成 <script src="sw.js?probe=…">，由 'self' 正常放行 —— 执行的仍然是
+    // 磁盘上真实的 sw.js 源码，没有绕过任何安全策略。
     const trimProbe = await cdp.evaluate(`(async () => {
-      const src = await fetch('sw.js').then((r) => r.text());
       const swUrl = navigator.serviceWorker.controller
         ? navigator.serviceWorker.controller.scriptURL
         : location.origin + '/sw.js';
       const scope = swUrl.replace(/[^/]*$/, '');
 
-      // 这段源码跑在页面里：self 是 window，没有 registration。
-      // trimImageCache 本身不碰这些，但文件顶层的三个 addEventListener 会执行。
-      window.__swSandbox = {
-        addEventListener() {}, skipWaiting() {}, clients: { claim() {} },
-        location: { origin: location.origin }, registration: { scope },
-      };
-      const el = document.createElement('script');
-      el.textContent =
-        'window.__swProbe = (function (self) {' + src +
-        '\\nreturn { trimImageCache: trimImageCache, SHELL: SHELL, IMG_LIMIT: IMG_LIMIT };\\n})(window.__swSandbox);';
-      document.head.appendChild(el);
-      el.remove();
+      // 这段源码跑在页面里：self 是 window。sw.js 顶层只有 var / function 声明与三个
+      // self.addEventListener（install / activate / fetch 都不会派发到 window），
+      // 预置 registration.scope 只是备用，trimImageCache 本身不碰它。
+      window.registration = { scope };
+      try {
+        await new Promise((resolve, reject) => {
+          const el = document.createElement('script');
+          el.src = 'sw.js?probe=' + Date.now();
+          el.onload = () => { el.remove(); resolve(); };
+          el.onerror = () => { el.remove(); reject(new Error('sw.js 加载失败')); };
+          document.head.appendChild(el);
+        });
+      } catch (err) {
+        return { error: '未能加载 sw.js：' + ((err && err.message) || err) };
+      }
+      delete window.registration;
 
-      const probe = window.__swProbe;
-      delete window.__swSandbox;
-      if (!probe || typeof probe.trimImageCache !== 'function') {
+      const probe = {
+        trimImageCache: window.trimImageCache,
+        SHELL: window.SHELL,
+        IMG_LIMIT: window.IMG_LIMIT,
+      };
+      if (typeof probe.trimImageCache !== 'function' || !Array.isArray(probe.SHELL) || typeof probe.IMG_LIMIT !== 'number') {
         return { error: '未能从 sw.js 源码取出 trimImageCache' };
       }
 
