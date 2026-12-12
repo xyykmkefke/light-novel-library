@@ -2900,8 +2900,8 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
       await cdp.evaluate(`(() => { location.hash = 'd=' + ${JSON.stringify(partialDate.id)}; })()`);
       await sleep(300);
       const expected = partialDate.d.length === 4
-        ? `${partialDate.d} 年`
-        : `${partialDate.d.slice(0, 4)} 年 ${Number(partialDate.d.slice(5, 7))} 月`;
+        ? `${partialDate.d}`
+        : `${partialDate.d.slice(0, 4)}-${partialDate.d.slice(5, 7)}`;
       const detailText = await cdp.evaluate(`(() => document.getElementById('detailMeta').textContent)()`);
       check('部分日期按精度显示', detailText.includes(expected), `${partialDate.d} → ${expected}（${partialDate.name}）`);
       await cdp.evaluate(`(() => { location.hash = ''; })()`);
