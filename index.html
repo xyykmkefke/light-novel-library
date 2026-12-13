@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-DMF5Vb51UVLrqW7MnrraFzWjPZZcoEjPF7a+dJqm8kA=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-VfdWqXUkNU9gNi0NVhZTpgwPe+ffWxamE7amPT4z95Q=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1301,6 +1301,45 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .topbar { gap: 8px; }
   .brand-name { font-size: 17px; letter-spacing: 1px; }
   .stats-grid { grid-template-columns: 1fr; }
+  /* 窄屏小字号兜底：10 / 11px 的说明文字在手机上难以辨认，统一抬到 12px。
+     只改字号，不动行高 / 内边距 / 定位，卡片两层结构与封面徽标位置不变。 */
+  .card .meta,
+  .badge,
+  .eptotal,
+  .pill .n,
+  .spine-item .count,
+  .chip i,
+  .hlabel,
+  .sug-m,
+  .cont-meta,
+  .backup-hint,
+  .popmenu-label,
+  .vol-date,
+  .review-count,
+  .sim-meta,
+  .meta-edit-head span,
+  .meta-field,
+  .cache-text,
+  .sync-last-merge,
+  .sync-log,
+  .sync-tip,
+  .stat-num span,
+  .goal-meta,
+  .rdist b,
+  .week-dots span,
+  .heat span,
+  .upnext-why,
+  .review-side,
+  kbd { font-size: 12px; }
+  /* 我的书架 0 本：空态框撑满首屏剩余高度并垂直居中，框下不再留大片空白 */
+  .empty.fill {
+    min-height: 56vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .empty.fill br { display: none; }
 }
 
 @media (max-width: 560px) {
@@ -1330,6 +1369,33 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 @media (pointer: coarse) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
+
+/* 年份条与页脚链接：窄屏 / 粗指针下 44px 命中区。
+   `.years .pill`（两个类）比 `@media (pointer: coarse)` 里的 `.pill`（一个类）更具体，
+   原来的 44px 兜底被它的 min-height: 32px 覆盖，这里用同样的选择器再兜一次。 */
+@media (pointer: coarse), (max-width: 768px) {
+  .years .pill { min-height: 44px; }
+  footer a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
+  /* 审计里剩下的几项：搜索框 35px、图标按钮 36px 宽、select 37px 高。
+     `.row2 select`（两个类）比裸 `select` 更具体，原来的 36px 会盖掉这里的 44px。 */
+  .search input, select, .row2 select { min-height: 44px; }
+  .btn.iconbtn, .iconbtn, .btn.theme-toggle { min-width: 44px; }
+  /* toast 的动作按钮（安装到主屏幕 / 撤销）由脚本 createElement，只有 id 没有 class；
+     #toastAct 是 ID 选择器，特异性高于 .toast button，这里直接用 ID 兜底。 */
+  .toast button, #toastAct { min-height: 44px; }
+}
+
+/* 我的书架 0 本（is-empty 由 render() 打上）：排序 / 分组 / 格式筛选 / 只看藏书 / 批量 / 清空
+   对空书架都没有意义，「收藏 0 本」又和结果条「0 本阅读记录」重复，一并收起；
+   只留「更多」（导入备份 / 云同步），那是把数据弄进来的入口。 */
+.minebar.is-empty #groupBtn,
+.minebar.is-empty #groupBy,
+.minebar.is-empty #mineSort,
+.minebar.is-empty #fmtFilter,
+.minebar.is-empty #ownedBtn,
+.minebar.is-empty #bulkBtn,
+.minebar.is-empty #clearBtn,
+.minebar.is-empty .stat { display: none !important; }
 </style>
 </head>
 <body>
@@ -5590,6 +5656,12 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     $('resultbar').hidden = false;
     $('minebar').hidden = state.tab !== 'mine';
     $('spineShelf').hidden = state.tab !== 'mine';
+    // 我的书架 0 本：排序 / 分组 / 格式筛选 / 只看藏书 / 批量 / 清空对空书架都没有意义，
+    // 「收藏 0 本」与结果条「0 本阅读记录」也是同一件事说两遍 —— 一并收起（样式见 .minebar.is-empty），
+    // 状态芯片同样全是 0。只留「更多」（导入备份 / 云同步），那是把数据弄进来的入口。
+    var mineEmpty = state.tab === 'mine' && !Object.keys(myMap).length;
+    $('minebar').classList.toggle('is-empty', mineEmpty);
+    $('resultbar').hidden = mineEmpty;
     $('filters').style.display = state.tab === 'mine' ? 'none' : 'flex';
     $('filterToggle').style.display = state.tab === 'mine' ? 'none' : '';
     // 筛选按钮与「清除筛选」共用一套计数：前者不含状态与搜索，另单独计入排序
@@ -5612,7 +5684,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
     clearFiltersBtn.textContent = filterCount > 1 ? '清除筛选 · ' + filterCount : '清除筛选';
     renderBackupHint();
     var searchStatus = state.tab === 'all' && !!state.q.trim();
-    $('statusRow').hidden = state.tab !== 'mine' && !searchStatus;
+    $('statusRow').hidden = (state.tab !== 'mine' && !searchStatus) || mineEmpty;
     if (state.tab === 'mine' || searchStatus) renderStatusRow();
     renderContinue();
 
@@ -5693,6 +5765,8 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
       }
     }
     emptyEl.hidden = list.length > 0;
+    // 0 本时空态框撑满首屏剩余高度（窄屏样式），框下不再留大片空白
+    emptyEl.classList.toggle('fill', mineEmpty && !list.length);
     emptyActions = [];
     if (!list.length) {
       if (state.tab === 'mine') {
