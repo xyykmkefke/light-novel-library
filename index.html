@@ -1370,6 +1370,39 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
 
+/* 宽屏触摸设备（横屏手机 844×390、平板）：窄屏块里的 10 / 11px 说明文字同样抬到 12px。
+   窄屏块里这条是跟布局规则写在一起的，不能整体改查询，所以在这里补一份。 */
+@media (pointer: coarse) and (min-width: 769px) {
+  .card .meta,
+  .badge,
+  .eptotal,
+  .pill .n,
+  .spine-item .count,
+  .chip i,
+  .hlabel,
+  .sug-m,
+  .cont-meta,
+  .backup-hint,
+  .popmenu-label,
+  .vol-date,
+  .review-count,
+  .sim-meta,
+  .meta-edit-head span,
+  .meta-field,
+  .cache-text,
+  .sync-last-merge,
+  .sync-log,
+  .sync-tip,
+  .stat-num span,
+  .goal-meta,
+  .rdist b,
+  .week-dots span,
+  .heat span,
+  .upnext-why,
+  .review-side,
+  kbd { font-size: 12px; }
+}
+
 /* 年份条与页脚链接：窄屏 / 粗指针下 44px 命中区。
    `.years .pill`（两个类）比 `@media (pointer: coarse)` 里的 `.pill`（一个类）更具体，
    原来的 44px 兜底被它的 min-height: 32px 覆盖，这里用同样的选择器再兜一次。 */
