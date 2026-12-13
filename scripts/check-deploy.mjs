@@ -1,6 +1,6 @@
 // 部署边界校验：只允许运行时文件进入 Pages，构建输入与开发文件必须排除
 // 只读检查，供 CI 与本地 npm run check-deploy 使用
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
@@ -29,11 +29,17 @@ const DEPLOY_EXCLUDES = [
   'data/ndl-date-fills.json',
   '.github',
   '.automation',
+  '.gitattributes',
   'package.json',
   'package-lock.json',
   'README.md',
   'HANDOVER.md',
   'LICENSE',
+];
+
+const FONT_FILES = [
+  'fonts/noto-serif-sc-400.css',
+  ...(await readdir(path.join(ROOT, 'fonts', 'files'))).sort().map((f) => `fonts/files/${f}`),
 ];
 
 // 站点运行必需的文件；任何一个被 exclude 都视为错误
@@ -55,6 +61,7 @@ const RUNTIME_FILES = [
   'data/light-novels-rpy.js',
   'data/light-novels-au.js',
   'vendor/opencc-t2cn.js',
+  ...FONT_FILES,
 ];
 
 const problems = [];
@@ -115,6 +122,7 @@ const LAZY_RUNTIME = new Set([
   'data/light-novels-au.js',
   'data/light-novels-pyf.js',
   'data/light-novels-rpy.js',
+  ...FONT_FILES,
 ]);
 const shellMatch = sw.match(/var SHELL = \[([\s\S]*?)\];/);
 const shell = new Set(
