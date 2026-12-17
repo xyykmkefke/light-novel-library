@@ -206,7 +206,13 @@ function partitionFilter(partition, tagName) {
   const ratingCount = partition.max == null
     ? [`>=${partition.min}`]
     : [`>=${partition.min}`, `<${partition.max}`];
-  return { type: [1], tag: [tagName], rating_count: ratingCount };
+  const filter = { type: [1], tag: [tagName], rating_count: ratingCount };
+  // 评分维度拆到尽头（如「0 人评分」条目 > 单页上限）时，追加按发售日期（air_date）
+  // 区间二次拆分——镜像支持 air_date 区间过滤（已验证），可把大分区再切小。
+  if (partition.air) {
+    filter.air_date = [`>=${partition.air[0]}-01-01`, `<${partition.air[1]}-01-01`];
+  }
+  return filter;
 }
 
 function requestPage(partition, offset, tagName) {
@@ -243,6 +249,16 @@ async function readMeta() {
 
 // 分区仍超过搜索接口上限时继续二分
 function splitPartition(partition) {
+  // 已转入按发售日期(air_date)维度：对年份区间二分
+  if (partition.air) {
+    const [y0, y1] = partition.air;
+    if (y1 - y0 <= 1) return null;
+    const midY = (y0 + y1) >> 1;
+    return [
+      { ...partition, key: `${partition.key}-a`, label: `${partition.label} | ${y0}-${midY - 1}`, air: [y0, midY] },
+      { ...partition, key: `${partition.key}-b`, label: `${partition.label} | ${midY}-${y1 - 1}`, air: [midY, y1] },
+    ];
+  }
   if (partition.max == null) {
     const nextMax = Math.max(partition.min + 1, partition.min * 2 || 1000);
     return [
@@ -297,7 +313,17 @@ async function collectTag(tag, cachedPartitions, state) {
     }
 
     if (total > 1000) {
-      const parts = splitPartition(partition);
+      let parts = splitPartition(partition);
+      if (!parts && !partition.air) {
+        // 评分维度已到尽头（如「0 人评分」现有约 1778 条 > 单页上限 1000）：改按发售
+        // 日期 air_date 维度二分（镜像支持该区间过滤，已实测），继续切到 <=1000。
+        const Y0 = 1980, Y1 = 2034, midY = (Y0 + Y1) >> 1;
+        parts = [
+          { ...partition, key: `${partition.key}-d`, label: `${partition.label} | 日期 ${Y0}-${midY - 1}`, air: [Y0, midY] },
+          { ...partition, key: `${partition.key}-e`, label: `${partition.label} | 日期 ${midY}-${Y1 - 1}`, air: [midY, Y1] },
+        ];
+        console.log(`[${tag.name}] 分区 ${partition.label} 评分无法再拆，转按发售日期拆分（${Y0}-${Y1 - 1}）`);
+      }
       if (!parts) throw new Error(`[${tag.name}] 分区 ${partition.label} 有 ${total} 条且无法继续拆分`);
       await clearPartitionPages(tag.key, partition);
       console.log(`[${tag.name}] 分区 ${partition.label} 超过 1000 条，拆为 ${parts.map((p) => p.label).join(' / ')}`);
