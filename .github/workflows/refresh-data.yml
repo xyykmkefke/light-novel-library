@@ -6,8 +6,8 @@ name: refresh-data
 # check-data 会校验索引包与核心逐 ID 一致。
 # 失败时不提交（线上保留旧数据），并自动开 issue 告警。
 on:
-  schedule:
-    - cron: '41 4 1 * *'   # 每月 1 日 04:41 UTC（低峰分钟，避开整点拥堵）
+  # 暂只保留手动触发：fetch-books 对「0 人评分」分区（约 1778 条 > 单页上限 1000）
+  # 无法再按评分拆分会失败；需先升级分区策略（如按发售日期二次拆分）再恢复 schedule。
   workflow_dispatch:
 
 permissions:
