@@ -44,6 +44,7 @@ jobs:
           npm run build-pinyin
           npm run build-index
           npm run split-shards
+          node scripts/prune-stale-fills.mjs
           npm run check-data
 
       - name: 有变更才自动提交
