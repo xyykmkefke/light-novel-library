@@ -1,14 +1,10 @@
 name: refresh-data
 
-# 定时抓取 Bangumi / RanobeDB 轻小说数据并重建索引与分片，有变化才提交。
-# 顺序遵循 README 硬约束：clean-series 会重写完整核心（丢掉 build-index 的
-# 全拼/罗马字），因此必须 clean-series → build-index → split-shards；
-# check-data 会校验索引包与核心逐 ID 一致。
-# 失败时不提交（线上保留旧数据），并自动开 issue 告警。
+# 定时增量刷新：用 release 上的 data/build 种子缓存 → fetch-data 走增量（不重抓全量/系列关联）
+# → 重建索引分片 → check-data → 有变化才提交。种子：releases/download/build-seed/ln-build-seed.tar.gz
 on:
-  # 仅手动触发：实测云端全量抓取（尤其数千个系列的关联请求，串行 0.8s/个）单次 >90min 未完成、
-  # 超 GitHub 单 job 合理时长且无法冷启动缓存。分区上限 bug 已修（commit 59f2c1f），
-  # 但整体全量仍不适合云端定时；请在本地有 data/build 缓存的环境按 README 做增量。
+  schedule:
+    - cron: '41 4 1 * *'   # 每月 1 日 04:41 UTC
   workflow_dispatch:
 
 permissions:
@@ -22,31 +18,28 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - name: 安装依赖
         run: npm ci
 
-      - name: 缓存抓取中间产物（data/build，用于增量续抓）
-        uses: actions/cache@v4
-        with:
-          path: data/build
-          key: ln-build-${{ github.run_id }}
-          restore-keys: |
-            ln-build-
+      - name: 恢复构建缓存种子（data/build）
+        run: |
+          mkdir -p data/build
+          if [ ! -f data/build/meta.json ]; then
+            curl -fL -o /tmp/seed.tgz "https://github.com/xyykmkefke/light-novel-library/releases/download/build-seed/ln-build-seed.tar.gz"
+            tar -xzf /tmp/seed.tgz -C data
+          fi
 
-      - name: 抓取 + 构建 + 数据校验
-        # fetch-data 可中断续跑；任一步失败即终止，后续不会提交（旧数据保留）。
+      - name: 增量抓取 + 构建 + 数据校验
+        # 桶已在 → fetch-data 增量、不重抓系列关联；顺序遵守 clean-series→build-index→split-shards。
         run: |
           npm run fetch-data
-          npm run build-rn
           npm run clean-series
           npm run build-pinyin
           npm run build-index
@@ -56,17 +49,13 @@ jobs:
       - name: 有变更才自动提交
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: "chore(data): 定时自动刷新"
+          commit_message: "chore(data): 定时增量刷新"
 
       - name: 失败时告警
         if: failure()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          body="定时数据刷新失败（$(date -u +%Y-%m-%dT%H:%MZ)），线上保留上一次成功数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body="定时数据刷新失败（$(date -u +%Y-%m-%dT%H:%M:%SZ)），线上保留旧数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "数据刷新失败 in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$num" ]; then
-            gh issue comment "$num" --body "$body"
-          else
-            gh issue create --title "数据刷新失败" --body "$body"
-          fi
+          if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "数据刷新失败" --body "$body"; fi
