@@ -6,8 +6,10 @@ name: refresh-data
 # check-data 会校验索引包与核心逐 ID 一致。
 # 失败时不提交（线上保留旧数据），并自动开 issue 告警。
 on:
-  # 暂只保留手动触发：fetch-books 对「0 人评分」分区（约 1778 条 > 单页上限 1000）
-  # 无法再按评分拆分会失败；需先升级分区策略（如按发售日期二次拆分）再恢复 schedule。
+  # fetch-books 已支持「0 人评分」分区按发售日期(air_date)二次拆分；配合 data/build 缓存做增量。
+  # 首次运行会全量抓取并建立缓存（约 40-60 分钟），之后命中缓存增量、较快。
+  schedule:
+    - cron: '41 4 1 * *'   # 每月 1 日 04:41 UTC
   workflow_dispatch:
 
 permissions:
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +34,14 @@ jobs:
 
       - name: 安装依赖
         run: npm ci
+
+      - name: 缓存抓取中间产物（data/build，用于增量续抓）
+        uses: actions/cache@v4
+        with:
+          path: data/build
+          key: ln-build-${{ github.run_id }}
+          restore-keys: |
+            ln-build-
 
       - name: 抓取 + 构建 + 数据校验
         # fetch-data 可中断续跑；任一步失败即终止，后续不会提交（旧数据保留）。
