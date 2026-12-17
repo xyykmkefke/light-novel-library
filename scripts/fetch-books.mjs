@@ -25,7 +25,7 @@ const REFRESH = process.argv.includes('--refresh');
 // --refresh-pages：只重抓分页，保留已缓存的系列关联（用于新增字段后重算）
 const REFRESH_PAGES = process.argv.includes('--refresh-pages');
 const NO_RELATIONS = process.argv.includes('--no-relations');
-const META_SCHEMA = 'tag-partitions-v2';
+const META_SCHEMA = 'tag-partitions-v3';
 
 // 抓取顺序很重要：先轻小说，再小说，后者的重复条目会被跳过
 const TAGS = [
@@ -35,7 +35,7 @@ const TAGS = [
 
 // rating_count 分区：全部满足 >=min 且 <max，最后一段为开区间
 const PARTITIONS = [
-  { key: 'rc0', label: '0-9', min: 0, max: 10 },
+  // 只收录「>=10 评分人数」的作品；0-9 评分的极冷门/误标不入库（产品口径 2026-12-17 定）。
   { key: 'rc10', label: '10-19', min: 10, max: 20 },
   { key: 'rc20', label: '20-29', min: 20, max: 30 },
   { key: 'rc30', label: '30-39', min: 30, max: 40 },
