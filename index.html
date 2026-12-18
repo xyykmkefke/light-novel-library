@@ -59,8 +59,10 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -71,7 +73,7 @@ a:hover { text-decoration: underline; }
 
 button {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink);
   background: none;
   border: none;
@@ -81,7 +83,7 @@ button {
 
 input, select, textarea {
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--rule);
@@ -98,7 +100,7 @@ img { max-width: 100%; }
 
 kbd {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   border: 1px solid var(--rule);
   border-bottom-width: 2px;
   padding: 1px 5px;
@@ -108,7 +110,7 @@ kbd {
 
 code {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   background: var(--paper-2);
   padding: 1px 4px;
 }
@@ -174,7 +176,7 @@ header .wrap { padding: 14px 32px 0; }
 }
 .brand-name {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: clamp(18px, 1vw + 15px, 21px);
   letter-spacing: 2px;
   margin-left: 8px;
 }
@@ -280,7 +282,7 @@ main.wrap { padding-top: 28px; }
 
 .page-title {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: clamp(18px, 1.4vw + 13px, 22px);
   font-weight: 500;
   letter-spacing: 2px;
   margin: 0 0 18px;
@@ -333,7 +335,7 @@ main.wrap { padding-top: 28px; }
   padding: 6px 10px 4px;
   min-height: 32px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
   scroll-snap-align: start;
 }
@@ -371,7 +373,7 @@ main.wrap { padding-top: 28px; }
   border: 1px solid var(--rule);
   background: var(--paper-2);
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .chip b { font-weight: 500; color: var(--ink-2); }
 .chip button { color: var(--ink-2); padding: 0 2px; }
@@ -399,6 +401,7 @@ body.sheet-open { overflow: hidden; }
 /* ---- 结果条 ---- */
 .resultbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   padding: 10px 0;
@@ -407,7 +410,7 @@ body.sheet-open { overflow: hidden; }
   font-family: var(--mono);
   font-size: 13px;
 }
-.resultbar b { font-size: 16px; color: var(--vermilion); }
+.resultbar b { font-size: clamp(15px, 0.8vw + 12px, 18px); color: var(--vermilion); }
 .resultbar span { color: var(--ink-2); font-family: var(--sans); }
 
 /* ---- 全库书封网格：横排 120×170 gap12 ---- */
@@ -495,7 +498,7 @@ body.sheet-open { overflow: hidden; }
 
 .badge {
   position: absolute;
-  font-size: 10px;
+  font-size: 11.5px;
   line-height: 1;
   padding: 3px 5px;
   font-family: var(--mono);
@@ -527,7 +530,7 @@ body.sheet-open { overflow: hidden; }
 .card .body { padding: 6px 6px 8px; }
 .card .title {
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: 13.5px;
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -538,7 +541,7 @@ body.sheet-open { overflow: hidden; }
 .card .title mark { background: none; color: var(--vermilion); padding: 0; }
 .card .meta {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 13px;
   color: var(--ink-2);
   margin-top: 3px;
   white-space: nowrap;
@@ -558,7 +561,7 @@ body.sheet-open { overflow: hidden; }
   justify-content: center;
   border: none;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
   color: var(--ink-2);
   min-height: 28px;
@@ -584,7 +587,7 @@ body.sheet-open { overflow: hidden; }
 }
 .card.selected .selbox { background: var(--indigo); color: var(--paper); }
 
-.cprog { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 4px; }
+.cprog { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; margin-top: 4px; }
 .cprog button {
   width: 22px; height: 22px;
   border: 1px solid var(--rule);
@@ -593,7 +596,7 @@ body.sheet-open { overflow: hidden; }
 }
 .cprog button:disabled { opacity: 0.35; cursor: default; }
 .epin { width: 40px; padding: 2px 4px; font-family: var(--mono); text-align: center; }
-.eptotal { font-family: var(--mono); font-size: 10px; color: var(--ink-2); white-space: nowrap; }
+.eptotal { font-family: var(--mono); font-size: 12px; color: var(--ink-2); white-space: nowrap; }
 
 /* 分组时间线 */
 .tl-group { border-top: 1px solid var(--rule); padding-top: 14px; margin-top: 6px; grid-column: 1 / -1; }
@@ -718,7 +721,7 @@ body.sheet-open { overflow: hidden; }
   flex: 0 0 auto;
   border-left: 1px solid var(--rule);
   padding: 0 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--vermilion);
   min-height: 44px;
 }
@@ -911,7 +914,7 @@ body.sheet-open { overflow: hidden; }
 .detail-main { flex: 1; min-width: 0; }
 #modalTitle {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: clamp(18px, 1.4vw + 13px, 22px);
   font-weight: 500;
   line-height: 1.5;
   margin: 0 0 4px;
@@ -921,7 +924,7 @@ body.sheet-open { overflow: hidden; }
 .detail-nav { display: flex; gap: 8px; margin-bottom: 12px; }
 
 .detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
-.chip { font-size: 12px; }
+.chip { font-size: 13px; }
 .chip i { font-style: normal; color: var(--ink-2); margin-right: 5px; font-size: 11px; }
 .chip.local { border-color: var(--vermilion); color: var(--vermilion); }
 .chipjump {
@@ -1020,7 +1023,7 @@ body.sheet-open { overflow: hidden; }
   width: 28px; height: 28px;
   border: 1px solid var(--rule);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 .rating-row button.on { border-color: var(--vermilion); color: var(--vermilion); background: var(--paper-2); }
@@ -1070,7 +1073,7 @@ body.sheet-open { overflow: hidden; }
   border: 1px solid var(--ink);
   padding: 24px 28px;
 }
-.help-panel h2 { font-family: var(--serif); font-size: 20px; font-weight: 500; margin: 0 0 16px; }
+.help-panel h2 { font-family: var(--serif); font-size: clamp(18px, 1.3vw + 13px, 21px); font-weight: 500; margin: 0 0 16px; }
 .help-panel ul { list-style: none; margin: 0 0 14px; padding: 0; }
 .help-panel li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
 .help-panel .hint { display: block; margin: 12px 0; line-height: 1.8; }
@@ -1121,10 +1124,10 @@ body.sheet-open { overflow: hidden; }
 .stat-card h3 { font-family: var(--serif); font-size: 15px; font-weight: 500; margin: 0 0 10px; }
 .stat-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .stat-num { display: flex; align-items: baseline; gap: 5px; }
-.stat-num b { font-family: var(--mono); font-size: 19px; color: var(--ink); font-weight: 500; }
+.stat-num b { font-family: var(--mono); font-size: clamp(17px, 0.9vw + 14px, 21px); color: var(--ink); font-weight: 500; }
 .stat-num span { font-size: 11px; color: var(--ink-2); }
 .goal-line { display: flex; align-items: center; gap: 8px; }
-.goal-line b { font-family: var(--mono); font-size: 19px; color: var(--vermilion); }
+.goal-line b { font-family: var(--mono); font-size: clamp(17px, 0.9vw + 14px, 21px); color: var(--vermilion); }
 .goal-line input { width: 72px; font-family: var(--mono); }
 .goal-bar { height: 6px; background: var(--paper-2); margin-top: 10px; }
 .goal-bar i { display: block; height: 100%; background: var(--vermilion); transition: width 200ms ease-out; }
@@ -1193,7 +1196,7 @@ body.sheet-open { overflow: hidden; }
   border-left: 1px solid var(--rule);
   padding: 0 14px;
   color: var(--vermilion);
-  font-size: 12px;
+  font-size: 13px;
   min-height: 44px;
 }
 .upnext-start:hover { background: var(--paper-2); }
@@ -1330,7 +1333,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .heat span,
   .upnext-why,
   .review-side,
-  kbd { font-size: 12px; }
+  kbd { font-size: 13px; }
   /* 我的书架 0 本：空态框撑满首屏剩余高度并垂直居中，框下不再留大片空白 */
   .empty.fill {
     min-height: 56vh;
@@ -1400,7 +1403,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .heat span,
   .upnext-why,
   .review-side,
-  kbd { font-size: 12px; }
+  kbd { font-size: 13px; }
 }
 
 /* 年份条与页脚链接：窄屏 / 粗指针下 44px 命中区。
@@ -1429,6 +1432,88 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .minebar.is-empty #bulkBtn,
 .minebar.is-empty #clearBtn,
 .minebar.is-empty .stat { display: none !important; }
+
+/* 2026-12-18 UX 加固：卡片 meta 桌面 10px→12px（可读下限，原 10px 难读）；数字等宽对齐。
+   移动端字号沿用既有 @media 规则，这里用 min-width 只作用于桌面，不覆盖移动端。 */
+@media (min-width: 769px) {
+  .card .meta { font-size: 13px; }
+}
+.card .meta, .years .pill, .resultbar b, .count, .minebar .stat {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ============================================================
+   2026-12-18 UX 加固（第二批）
+   安全区 / 状态非色彩 / 键盘焦点 / 数字等宽 / 桌面辅助字号下限
+   ============================================================ */
+
+/* 1) 数字等宽：显式覆盖评分 / 日期 / 卷数 / 序号 / 统计等需要对齐的数字容器
+   （body 已全局 tabular，此处再点名，防止个别组件重置 font-variant 后失配） */
+.badge, .badge.score, .badge.myrating, .dp-val, .epin, .vol-count, .vol-date,
+.vol-pending, .stat-num b, .goal-line b, .rdist b, .heat span, .week-dots span,
+.bar-row .bv, .sync-metrics b, .bulk-count, .tl-head span, .st-group summary .n,
+.review-side, .pill .n, .spine-item .count, .eptotal, .minebar .stat b, #statCount {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 2) 状态不只看颜色：选中 / 生效态叠加字重，与强调色形成双重提示 */
+.pill.active, .status-opts button.active, .seg button.active,
+.format-row button.active, .rating-row button.on, .hchip.active,
+.chip.local, .syncstate.ok, .syncstate.err,
+.sync-pill.ok, .sync-pill.err { font-weight: 600; }
+
+/* 3) 键盘焦点：卡片在内部可聚焦元素获得焦点时整卡描边，保证键盘可达可见 */
+.card:focus-within, .card:focus-visible, .card-link:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+/* 4) 安全区（刘海 / 手势条）：贴边的固定元素与抽屉避让，非刘海设备 env 为 0 不改变原布局 */
+body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: calc(64px + env(safe-area-inset-left, 0px));
+}
+@media (max-width: 768px) {
+  body { padding-left: env(safe-area-inset-left, 0px); }
+  header .wrap {
+    padding-left: calc(16px + env(safe-area-inset-left, 0px));
+    padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  }
+}
+.totop {
+  right: max(20px, env(safe-area-inset-right, 20px));
+  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+}
+.toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.sheet-panel { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+.bulkbar { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+
+/* 5) 桌面辅助信息字号下限：原来 11px 级的说明文字抬到 12.5–13，避免桌面端仍偏小；
+   移动端由既有兜底规则统一到 13，这里只作用于 ≥769 的桌面 */
+@media (min-width: 769px) {
+  .hlabel, .sug-m, .backup-hint, .popmenu-label, .meta-edit-head span,
+  .meta-field, .cache-text, .sync-last-merge, .sync-log, .sync-tip,
+  .stat-num span, .goal-meta, .upnext-why, .review-side, .vol-pending,
+  .vol-count, .review-hint, .similar-head, .fmt-label, .dp-label, .bar-row,
+  .sync-metrics, .sync-desc, .sync-summary-text, .sync-label, .sync-status,
+  .vol-tip, .cont-meta, .chip i, .hint, .sync-pill { font-size: 13px; }
+  .spine-item .count, .pill .n, .review-count, .sim-meta, .vol-date,
+  .eptotal, .week-dots span { font-size: 12.5px; }
+  .rdist b, .heat span { font-size: 11px; }
+}
+
+/* 6) 辅助信息字号 13px 下限（桌面与移动端统一）：把上述细碎场景里仍是 12px 的说明 /
+   状态 / 标签文字抬到 13，主界面以外（详情、同步、工具、帮助）也不掉队。
+   角标 badge、进度 eptotal、图表内数字（rdist / heat）等受空间限制者按上文 11–12.5 保留。 */
+.hlabel, .sug-m, .backup-hint, .popmenu-label, .meta-edit-head span, .meta-field,
+.cache-text, .sync-last-merge, .sync-log, .sync-tip, .sync-desc, .sync-summary-text,
+.sync-metrics, .sync-label, .sync-status, .sync-pill, .sync-log-wrap summary,
+.syncstate, .stat-num span, .goal-meta, .upnext-why, .review-side, .vol-pending,
+.vol-count, .review-hint, .similar-head, .fmt-label, .dp-label, .bar-row, .vol-tip,
+.cont-meta, .chip i, .hint, .modal-sub, .continue-head span, .tl-head span,
+.st-group summary .n, .bulk-count, .tool-card span { font-size: 13px; }
 </style>
 </head>
 <body>
