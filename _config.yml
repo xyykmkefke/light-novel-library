@@ -23,6 +23,8 @@ exclude:
   - .gitattributes
   - package.json
   - package-lock.json
+  - .pwabump.json
+  - data/README.md
   - README.md
   - HANDOVER.md
   - LICENSE
