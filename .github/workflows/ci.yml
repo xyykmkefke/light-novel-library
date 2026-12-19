@@ -28,9 +28,6 @@ jobs:
       - run: npm run check-data
       - run: npm run check-csp
       - run: npm run audit -- --check
-      - run: npm run verify      # a11y 深检（axe-core，WCAG 2 A/AA）：以报告模式纳入，不阻断构建。
-      # 当前基线存在 4 类既有 violation（书架筛选 #genre/#sort 缺少可访问名称、
-      # 页脚数据来源链接仅靠颜色区分），修复 index.html 后可把命令改为
-      # `node scripts/a11y.mjs --check`，升级为 serious/critical 硬门禁。
+      - run: npm run verify      # a11y 深检（axe-core，WCAG 2 A/AA）：serious/critical 违规即阻断构建。
       - name: a11y 深检（axe-core）
-        run: node scripts/a11y.mjs
+        run: node scripts/a11y.mjs --check

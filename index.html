@@ -1406,6 +1406,8 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   kbd { font-size: 13px; }
 }
 
+footer a { text-decoration: underline; }
+
 /* 年份条与页脚链接：窄屏 / 粗指针下 44px 命中区。
    `.years .pill`（两个类）比 `@media (pointer: coarse)` 里的 `.pill`（一个类）更具体，
    原来的 44px 兜底被它的 min-height: 32px 覆盖，这里用同样的选择器再兜一次。 */
@@ -1571,13 +1573,13 @@ body {
           <option value="artbook">画集</option>
           <option value="guide">指南</option>
         </select>
-        <select id="genre">
+        <select id="genre" aria-label="题材">
           <option value="all">全部题材</option>
         </select>
         <select id="lineFilter" class="adv-filter" title="按日文书系筛选，首次展开会加载书系数据">
           <option value="all">全部书系</option>
         </select>
-        <select id="sort">
+        <select id="sort" aria-label="排序">
           <option value="score" title="按收藏数加权，避免低票作品霸榜">按评分</option>
           <option value="heat">按热度</option>
           <option value="date">按发售日</option>
