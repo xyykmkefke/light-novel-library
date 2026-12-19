@@ -5013,10 +5013,37 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     });
 
     // ---- 全库未就绪：搜索不得假报「没有找到」，就绪后自动刷新 ----
-    // 取一条只在 rest 分片里、且默认隐藏（gn 一般小说）的条目做用例
-    const restOnly = await cdp.evaluate(`(() => {
-      const x = (window.LN_REST || []).find((v) => v.gn && !v.c && !v.ver);
-      return x ? { n: String(x.n) } : null;
+    // 取一条只在 rest 分片里、且默认隐藏（gn 一般小说）的条目做用例。
+    //
+    // 仅“条目只在 rest 分片”还不够。搜索是对书名/字段做子串匹配，若该条目的书名在
+    // 首屏 lite 里也被别的条目命中，结果就非空；而 #empty 只在 list.length===0 时才
+    // 渲染“加载中/失败”文案（见 index.html render() 的 `else if (!fullReady)` 分支），
+    // readEmpty 于是读到空串——这不是加载态缺失，而是用例选错了查询词。
+    // 实测旧写法取到的「楽園」在 lite 里命中 5 条（同名的其它书），正是 296/298 空串的根因。
+    // 所以先收集全部 gn rest-only 候选书名，reload 到 lite 后再用真实的 lite 数据挑一个
+    // 「在首屏零命中」的书名作为查询词（见下方 pickRestOnly）。
+    const restCandidates = await cdp.evaluate(`(window.LN_REST || [])
+      .filter((v) => v.gn && !v.c && !v.ver && v.n)
+      .map((v) => String(v.n))`);
+    // 在 lite 页面上挑选：候选书名对 lite 任一条目的可搜索字段（cn/n/en/au/il/别名）零命中。
+    // 用严格子串 + 去标点紧凑串双重判断，覆盖搜索的 strict/loose 两档匹配。
+    const pickRestOnly = () => cdp.evaluate(`(() => {
+      const cands = ${JSON.stringify(restCandidates)};
+      const lite = window.LN_DATA || [];
+      const compact = (s) => String(s == null ? '' : s)
+        .replace(/[\\s\\u3000·・、。，．：；！？「」『』（）【】《》〈〉〜～—–―…＆＃＠]/g, '');
+      const hit = (q) => lite.some((v) => {
+        const fs = [v.cn, v.n, v.en, v.au, v.il].concat(Array.isArray(v.al) ? v.al : []);
+        return fs.some((f) => {
+          const t = String(f == null ? '' : f).toLowerCase();
+          return t.indexOf(q) >= 0 || (q && compact(t).indexOf(compact(q)) >= 0);
+        });
+      });
+      for (let i = 0; i < cands.length; i += 1) {
+        const q = cands[i].toLowerCase();
+        if (q && !hit(q)) return { n: cands[i] };
+      }
+      return null;
     })()`);
 
     const readEmpty = () => cdp.evaluate(`(() => {
@@ -5034,17 +5061,19 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
                dataLen: (window.LN_DATA || []).length };
     })()`);
 
-    if (restOnly) {
+    if (restCandidates.length) {
       // 场景 1：rest 慢 4 秒，打开「含一般小说」后立刻搜索
       await clearShellGlobal();
 
       fault.restDelay = 6000;
       await reloadToLiteGlobal();
+      // reload 后 window.LN_DATA 就是首屏 lite：用它挑一个「首屏零命中」的 rest-only 书名
+      const restOnly = await pickRestOnly();
       await cdp.evaluate(`(() => {
         const b = document.getElementById('includeNovelBtn');
         if (b.getAttribute('aria-pressed') !== 'true') b.click();
       })()`);
-      await setSearch(restOnly.n);
+      await setSearch(restOnly ? restOnly.n : '');
       // 「全库数据正在加载」要等一次渲染才落进空状态；旧写法 setSearch 后立刻读，
       // 负载高时读到空字符串（2026-12-02 发版时就是这么 295/296 假失败的，detail ""）。
       // rest 被注入 6s 延迟，而本轮搜索发生在 reload 后 1s 内，轮询到文案不可能把
@@ -5094,7 +5123,7 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
       await clearShellGlobal();
       fault.restFail = 999;
       await reloadToLiteGlobal();
-      await setSearch(restOnly.n);
+      await setSearch(restOnly ? restOnly.n : '');
       await sleep(400);
       const failState = await readEmpty();
       check('全库加载失败时区分「失败」且提供重试入口',
