@@ -2365,8 +2365,8 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
       spineNav.backToShelf === true,
       JSON.stringify(spineNav));
     check('工具页收纳全部 data-more 入口',
-      spineNav.toolCards === 8 &&
-      ['export-json', 'export-csv', 'export-md', 'import', 'sync', 'settings', 'help', 'check-update']
+      spineNav.toolCards === 9 &&
+      ['export-json', 'export-csv', 'export-md', 'import', 'sync', 'settings', 'help', 'check-update', 'install']
         .every((a) => spineNav.toolActs.indexOf(a) >= 0),
       JSON.stringify(spineNav.toolActs));
     // ---- 「清除筛选」一键复位（原命令面板「清除全部筛选」的等价覆盖）----

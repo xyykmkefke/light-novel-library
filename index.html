@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-q9DmcLkiEvIZGK9jmkL8vPJ6lLMxyDGOop0/LcXNGIE=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-IUJzfJmDX3KzemB55rzyMq9IzQJDc1xfhMLztpZxtUs=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -274,6 +274,8 @@ body { padding-left: 64px; }
 .btn.iconbtn { width: 36px; padding: 0; }
 /* 搜索框在桌面端常驻，旁边再放一个放大镜按钮是重复入口：窄屏才保留 */
 @media (min-width: 769px) { .btn.search-toggle { display: none; } }
+/* 放大镜收纳：展开态给按钮可见反馈（窄屏搜索框默认收起，点它才展开） */
+.search-toggle[aria-expanded="true"] { background: var(--paper-2); border-color: var(--vermilion); color: var(--vermilion); }
 .btn.on, .btn[aria-pressed="true"] { background: var(--paper-2); border-color: var(--vermilion); color: var(--vermilion); }
 .filter-toggle[aria-pressed="true"] { background: var(--paper-2); }
 
@@ -413,10 +415,12 @@ body.sheet-open { overflow: hidden; }
 .resultbar b { font-size: clamp(15px, 0.8vw + 12px, 18px); color: var(--vermilion); }
 .resultbar span { color: var(--ink-2); font-family: var(--sans); }
 
-/* ---- 全库书封网格：横排 120×170 gap12 ---- */
+/* ---- 全库书封网格：横排 120×170 gap12 ----
+   卡宽下限抬到 132px：桌面 1280（≈147px）/1024（≈150px）下 meta 的「日期 · N 卷」完整可读，
+   不被截成「2010-08-25 · 2…」（原 120px 在 1280 下 8 列仅 ≈127px）。 */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: 12px;
   outline: none;
 }
@@ -512,15 +516,32 @@ body.sheet-open { overflow: hidden; }
 .badge.status.s-doing { color: var(--indigo); }
 .badge.myrating { bottom: 0; right: 0; background: var(--vermilion); color: var(--paper); }
 
-/* 书签：封面右侧朱红竖条，长度 = 进度 */
+/* 书签：封面右侧朱红竖条，长度 = 进度。
+   0 进度时也保留一道浅色虚线书签槽 + 顶端极短书签头，
+   让「朱红书签」母题在空态 / 未收藏时同样成立（宪章 §5）。 */
 .book-mark {
   position: absolute;
   top: 0;
   right: 0;
   width: 6px;
+  height: 100%;
+  border-left: 1px dashed var(--paper-edge);
+  z-index: 3;
+  pointer-events: none;
+}
+.book-mark::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 10px;
+  background: var(--vermilion);
+}
+.book-mark::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
   height: var(--mk, 0%);
   background: var(--vermilion);
-  z-index: 3;
   transition: height 200ms ease-out;
 }
 
@@ -664,12 +685,28 @@ body.sheet-open { overflow: hidden; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 书脊书签：10px 朱红，从顶端伸出，长度 = 进度 */
+/* 书脊书签：10px 朱红，从顶端伸出，长度 = 进度；0 进度同样留书签槽 + 书签头 */
 .spine-mark {
   position: absolute;
   top: 0;
   right: 0;
   width: 10px;
+  height: 100%;
+  border-left: 1px dashed var(--paper-edge);
+  z-index: 1;
+  pointer-events: none;
+}
+.spine-mark::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 14px;
+  background: var(--vermilion);
+}
+.spine-mark::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
   height: var(--mk, 0%);
   background: var(--vermilion);
   transition: height 200ms ease-out;
@@ -733,10 +770,16 @@ body.sheet-open { overflow: hidden; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0; }
 .loadmore { text-align: center; padding: 20px 0; }
 .loadmore .btn { min-width: 220px; }
-.skel-card { border: 1px solid var(--paper-edge); }
-.skel-cover { aspect-ratio: 120 / 170; background: var(--paper-2); }
-.skel-line { height: 10px; margin: 8px; background: var(--paper-2); }
-.skel-line.short { width: 60%; }
+/* 首屏加载：纸面留白 + 一行「正在取书…」，不做骨架屏（宪章 §7 明确不做 shimmer / 骨架卡） */
+.grid-loading {
+  grid-column: 1 / -1;
+  padding: 72px 16px;
+  text-align: center;
+  font-family: var(--serif);
+  font-size: 15px;
+  letter-spacing: 2px;
+  color: var(--ink-2);
+}
 .totop {
   position: fixed;
   right: 20px; bottom: 20px;
@@ -1528,6 +1571,71 @@ body {
   input, select, textarea { font-size: 16px; }
   .skip-link { min-height: 44px; }
 }
+
+/* ===== 2026-12-19 移动端顶栏折叠（B-07 Q2-A / L-6 / L-7 / B-08）=====
+   窄屏 sticky 顶栏只留一行：品牌 + 筛选入口 + 搜索入口 + 更多；
+   搜索框默认收起（点放大镜展开）；年份条与筛选行移入筛选抽屉；
+   书脊导航改底部固定标签栏，四项均分、不再横向裁切。 */
+@media (max-width: 768px) {
+  /* 帮助按钮并入「更多」菜单，窄屏首行不再单占一格 */
+  #helpBtn { display: none; }
+  /* 搜索框默认收起：点放大镜（search-toggle）后 .topbar 挂 .search-open 才展开 */
+  .topbar .search { display: none; }
+  .topbar.search-open .search {
+    display: flex;
+    flex: 1 1 100%;
+    order: -1;
+    max-width: none;
+    margin: 0 0 2px;
+  }
+  /* 年份条 + 筛选行默认收起，改从「筛选」抽屉进入（.filters 会被搬进 sheet 显示） */
+  #filtersSlot { display: none; }
+  /* 底部固定标签栏：脱离 sticky 顶栏，首屏还给书目 */
+  body { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+  .spine-nav {
+    position: fixed;
+    left: 0; right: 0; bottom: 0; top: auto;
+    width: 100%; height: auto;
+    flex-direction: row; flex-wrap: nowrap; align-items: stretch;
+    overflow-x: visible;
+    z-index: 55;
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+    border-right: none;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .spine-item {
+    writing-mode: horizontal-tb;
+    letter-spacing: 1px;
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 10px 6px;
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-bottom: none;
+    border-right: 1px solid var(--rule);
+    border-top: 2px solid transparent;
+  }
+  .spine-item:last-child { border-right: none; }
+  .spine-item.active { border-top-color: var(--vermilion); border-right-color: var(--rule); background: var(--paper-2); }
+  .spine-item .count { margin-top: 0; }
+  /* 底部固定导航与回顶 / 吐司 / 批量条避让 */
+  .totop { bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 16px); }
+  .toast { bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 20px); }
+  .bulkbar { bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
+}
+/* 极窄屏（320）把品牌文字收进 logo，保证首行不横向溢出 */
+@media (max-width: 360px) {
+  .brand-name { display: none; }
+}
+/* 桌面：筛选行常驻，隐藏重复的「筛选」按钮，只留「更多筛选」（L-7） */
+@media (min-width: 769px) {
+  #filterToggle { display: none !important; }
+}
 </style>
 </head>
 <body>
@@ -1714,6 +1822,7 @@ body {
       <button class="tool-card" type="button" data-more="settings"><b>设置</b><span>字号、密度、动效与离线缓存</span></button>
       <button class="tool-card" type="button" data-more="help"><b>键盘快捷键</b><span>查看全部快捷操作</span></button>
       <button class="tool-card" type="button" data-more="check-update"><b>检查更新</b><span>获取应用最新版本</span></button>
+      <button class="tool-card" type="button" id="installToolCard" data-more="install"><b>安装到主屏幕</b><span data-install-text>安装到主屏幕，离线也能打开</span></button>
     </div>
   </section>
 
@@ -1723,14 +1832,7 @@ body {
     <b id="resultCount">0</b><span id="resultLabel"></span>
   </div>
   <div class="grid" id="grid" tabindex="-1" aria-busy="true">
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
-    <div class="skel-card" aria-hidden="true"><div class="skel-cover"></div><div class="skel-line"></div><div class="skel-line short"></div></div>
+    <div class="grid-loading" role="status" aria-live="polite">正在取书…</div>
   </div>
   <div class="loadmore" id="loadMore" hidden><button class="btn" id="loadMoreBtn" type="button">显示更多</button></div>
   <div class="empty" id="empty" hidden></div>
@@ -1828,6 +1930,13 @@ body {
       <div class="seg" id="motionSeg">
         <button type="button" data-motion="system">跟随系统</button>
         <button type="button" data-motion="reduce">减少</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span>安装</span>
+      <div class="cache-info">
+        <span class="cache-text" data-install-text>安装到主屏幕，离线也能打开</span>
+        <button class="btn" id="installSettingBtn" type="button">安装到主屏幕</button>
       </div>
     </div>
     <div class="setting-row">
@@ -4570,8 +4679,9 @@ body {
     var metaTip = sub.indexOf('<mark>') >= 0 ? jp + (meta ? ' · ' + meta : '') : meta;
     var metaTipAttr = metaTip ? ' title="' + escapeHtml(metaTip) + '"' : '';
     var vol = entry ? Math.max(0, Number(entry.vol) || 0) : 0;
-    // 书签：封面右侧朱红竖条，长度 = 已读卷 / 总卷（阶段 1 只立结构 class）
-    var markHtml = entry && total > 0
+    // 书签：封面右侧朱红竖条，长度 = 已读卷 / 总卷；只要总卷数可算就立槽，
+    // 0 进度也显示书签槽 + 书签头，保证母题在未收藏时同样成立（宪章 §5）
+    var markHtml = total > 0
       ? '<i class="book-mark" style="--mk:' + Math.min(100, Math.round((vol / total) * 100)) + '%"></i>'
       : '';
     var prog = state.tab === 'mine' && entry && total > 0
@@ -4589,8 +4699,7 @@ body {
     var selected = selecting && bulkSel[id];
     var volJump = x.sv && !x.rn && Number(x.chn) > 0
       ? '<button class="ctool icon" type="button" data-act="vols" aria-label="查看该系列卷清单" title="查看该系列卷清单">' +
-          '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
-            '<path d="M3.5 2.5v11M8 4.5v7M12.5 3v10"/></svg></button>'
+          '<span aria-hidden="true">卷</span></button>'
       : '';
     // 缺图占位的书脊色带档位：0 无评分 → 3 高分。四档都是纯色，不用渐变 / 位图。
     var sc = Number(x.s) || 0;
@@ -7046,6 +7155,7 @@ body {
     if (act === 'settings') openSettings();
     else if (act === 'check-update') checkUpdate();
     else if (act === 'help') $('helpBtn').click();
+    else if (act === 'install') { if (window.__lnInstall) window.__lnInstall(); }
     else if (act === 'export-json') $('exportBtn').click();
     else if (act === 'export-csv') $('exportCsv').click();
     else if (act === 'export-md') $('exportMd').click();
@@ -7064,6 +7174,11 @@ body {
     var btn = e.target.closest('[data-more]');
     if (!btn) return;
     runMoreAction(btn.dataset.more);
+  });
+
+  // 设置面板里的「安装到主屏幕」入口（与工具页共用同一个按需安装逻辑）
+  $('installSettingBtn').addEventListener('click', function () {
+    if (window.__lnInstall) window.__lnInstall();
   });
 
   $('mineMore').addEventListener('click', function (e) {
@@ -9484,48 +9599,67 @@ body {
     }).catch(function () {});
   }
 
-  // 安装引导：Android/桌面走系统安装事件，iOS 给出「分享 → 添加到主屏幕」提示
+  // 安装引导：Android/桌面走系统安装事件，iOS 给出「分享 → 添加到主屏幕」提示。
+  // 改为按需入口（工具页 / 设置面板）触发，不再用底部 toast 被动弹出遮挡主任务区。
   (function installHint() {
-    var KEY = 'yuc_ln_install_hint';
-    var shown = false;
-    try { shown = sessionStorage.getItem(KEY) === '1'; } catch (e) { /* 隐私模式忽略 */ }
-    if (shown) return;
-    var markShown = function () {
-      try { sessionStorage.setItem(KEY, '1'); } catch (e) { /* 忽略 */ }
-    };
+    var deferred = null;
+    var installed = false;
+    var iOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    function markShown() {
+      try { sessionStorage.setItem('yuc_ln_install_hint', '1'); } catch (e) { /* 忽略 */ }
+    }
+    function isStandalone() {
+      return window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    }
+    function installText() {
+      if (installed || isStandalone()) return '已安装，可像 App 一样从桌面打开';
+      if (deferred) return '安装到主屏幕，离线也能打开';
+      if (iOS) return '在 Safari 点「分享 → 添加到主屏幕」离线使用';
+      return '浏览器菜单里选择「安装 / 添加到主屏幕」';
+    }
+    function paint() {
+      var text = installText();
+      document.querySelectorAll('[data-install-text]').forEach(function (slot) {
+        slot.textContent = text;
+      });
+      ['installToolCard', 'installSettingBtn'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.setAttribute('title', text);
+      });
+    }
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
-      var prompt = e;
-      setTimeout(function () {
-        if (typeof window.__lnToast !== 'function') return;
-        // 安装引导是后台自发的提示：动作提示展示期间让位（quiet），避免把
-        // 用户刚操作产生的「导入完成 / 已保存」等内容顶掉
-        window.__lnToast('安装到主屏幕，离线也能打开', {
-          label: '安装',
-          fn: function () {
-            markShown();
-            prompt.prompt();
-            prompt.userChoice.then(function () { prompt = null; }, function () { prompt = null; });
-          }
-        }, { quiet: true });
-      }, 6000);
+      deferred = e;
+      paint();
     });
-    // 安装完成后立即收起引导，避免重复提示；下次从桌面图标直接进入
     window.addEventListener('appinstalled', function () {
+      installed = true;
+      deferred = null;
       markShown();
+      paint();
       if (typeof window.__lnToast === 'function') {
         window.__lnToast('已安装到主屏幕，下次可从桌面直接打开', null, { quiet: true });
       }
     });
-    var ua = navigator.userAgent || '';
-    var iOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var standalone = window.navigator.standalone === true;
-    if (iOS && !standalone && typeof window.__lnToast === 'function') {
-      setTimeout(function () {
+    // 按需触发：有安装事件走系统弹窗，否则提示各平台手动安装方式
+    window.__lnInstall = function () {
+      if (deferred) {
         markShown();
-        window.__lnToast('iPhone 可「分享 → 添加到主屏幕」离线使用', { label: '知道了', fn: function () {} }, { quiet: true });
-      }, 6000);
-    }
+        var p = deferred;
+        deferred = null;
+        p.prompt();
+        p.userChoice.then(function () { paint(); }, function () { paint(); });
+        return;
+      }
+      if (typeof window.__lnToast === 'function') {
+        window.__lnToast(installText(), null, { quiet: true });
+      }
+    };
+    if (document.readyState !== 'loading') paint();
+    else document.addEventListener('DOMContentLoaded', paint);
   })();
 </script>
 </body>
