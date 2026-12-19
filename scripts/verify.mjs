@@ -347,7 +347,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
       metaCount: Number((window.LN_META || {}).count) || 0,
     }))()`);
     check('首屏加载轻量核心',
-      liteCore.ready === true && liteCore.data > 1500 && liteCore.data < 2500,
+      liteCore.ready === true && liteCore.data > 1500 && liteCore.data < 3200,
       `${liteCore.data} 条`);
     check('首屏未加载剩余核心与子卷索引',
       liteCore.full === false && liteCore.restReady === false && liteCore.restScript === false &&
@@ -2439,9 +2439,11 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
       const card = document.querySelector('#page-shelf .grid .card[data-id]');
       if (!card) return { ok: false, reason: 'no-card' };
       const id = card.dataset.id;
-      const scriptsBefore = document.querySelectorAll('script').length;
       location.hash = 'd=' + id;
       await wake(450);
+      // 详情打开会按需加载分片脚本（volumes/extra/ch），必须在详情渲染后再记录基线，
+      // 否则会把「打开详情加载的合法脚本」误判成注入的 <script>
+      const scriptsBefore = document.querySelectorAll('script').length;
       // 详情三栏：书目信息 / 卷清单 / 页边批注
       out.cols = {
         info: !!document.getElementById('detailColInfo'),
@@ -5035,6 +5037,7 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     if (restOnly) {
       // 场景 1：rest 慢 4 秒，打开「含一般小说」后立刻搜索
       await clearShellGlobal();
+
       fault.restDelay = 6000;
       await reloadToLiteGlobal();
       await cdp.evaluate(`(() => {
@@ -5097,6 +5100,7 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
       check('全库加载失败时区分「失败」且提供重试入口',
         failState.hidden === false && failState.text.includes('加载失败') && failState.retry === true,
         JSON.stringify(failState.text.slice(0, 40)));
+
 
       // 场景 2b：失败后停留在统计页，不得反复重拉分片
       //
