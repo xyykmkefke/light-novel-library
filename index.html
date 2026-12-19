@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#f0e6cf">
-<meta name="version" content="1.28.1">
+<meta name="version" content="1.28.2">
 <style>
 @import url("fonts/noto-serif-sc-400.css");
 
@@ -1636,6 +1636,51 @@ body {
 @media (min-width: 769px) {
   #filterToggle { display: none !important; }
 }
+
+/* ===== 2026-12-19 · Phase 1 视觉层 + Phase 2 体验层落地 =====
+   全部追加在 <style> 末尾，靠源顺序覆盖同特异性的旧规则；不改 DOM、不改数据层。 */
+
+/* C1（Phase 2 §3-C1，覆盖 Phase 1 §3.1 的「换行」方案）
+   实测 `.years` 有 136 颗胶囊、scrollWidth = 6880px（不是 Phase 1 写的「21 颗 ≈1027px」）——
+   换行会让 `.years` 从 33px 涨到 271px，m1024 首屏完整可见卡片 6 → 0。
+   改为：保留横滚、去掉 56px 渐隐 mask（宪章 §7 禁渐变）、把滚动条显示出来。
+   选择器必须同时写 `.years` 与 `.years.has-more` —— 后者是 0,2,0，特异性高于单类。 */
+@media (max-width: 1100px) {
+  .years, .years.has-more { mask-image: none; -webkit-mask-image: none; scrollbar-width: thin; }
+  .years::-webkit-scrollbar { display: block; height: 8px; }
+  .years::-webkit-scrollbar-thumb { background: var(--rule); }
+  .years::-webkit-scrollbar-track { background: var(--paper-2); }
+}
+
+/* P1-3.2 卡片 meta 折两行并固定两行高（保持卡片等高）
+   根因：m1024 六列 × ≈140.7px，`.card .body` 左右各 6px → 内容宽 ≈128.7px，
+   而「1982-11-30 · 10 卷」在 13px 等宽下需 ≈130px，差 ≈1.3px 就被省略号吃掉「卷」。
+   折点落在「·」两侧空格上，不腰斩数字；完整文本仍在 title 属性。 */
+.card .meta {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.3;
+  min-height: 2.6em;
+}
+
+/* P1-3.3 粗指针网格列宽 160px → 132px
+   根因：r320 内容宽 288px，minmax(160px,1fr) 只能放 1 列 → 单张封面 288×408 撑满首屏，
+   标题与 meta 全在首屏之下。132px 下 288px 得 2 列 × 138px，首屏能完整看到 2 本书。 */
+@media (pointer: coarse) {
+  .grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+}
+
+/* P2 §1.5 触屏 / 窄屏：两个未采样状态的 <summary> 补 44px 命中区
+   （`.sync-log-wrap > summary` 实测 32px、`.st-group > summary` 实测 36px） */
+@media (pointer: coarse), (max-width: 768px) {
+  .sync-log-wrap > summary, .st-group > summary { min-height: 44px; }
+}
+/* P2 §1.5 / §4：本仓 index.html:93 的焦点环规则只列了 input/select/textarea/button/a/[tabindex]，
+   漏了本仓实际存在的 2 个 <summary>（最近同步记录 / st-group）→ 键盘聚焦时无焦点环。 */
+summary:focus-visible { outline: 2px solid var(--indigo); outline-offset: 1px; }
 </style>
 </head>
 <body>
@@ -1840,7 +1885,7 @@ body {
 
 <footer class="wrap">
   <div><span class="hint" id="dataHint"></span></div>
-  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.28.1</span>
+  数据来源 <a href="https://bgm.tv" target="_blank" rel="noreferrer">Bangumi 番组计划</a> · 扩展书目 <a href="https://ranobedb.org" target="_blank" rel="noreferrer">RanobeDB</a>（ODbL） · 封面版权归原作者所有 · 数据更新于 <span id="dataUpdated" title="数据快照生成时间">—</span> · <span title="项目版本">v1.28.2</span>
 </footer>
 
 <div class="modal" id="modal" hidden>
