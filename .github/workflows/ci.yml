@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1'
 
 jobs:
   check:
@@ -11,6 +13,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Check index.html size budget
+        run: |
+          node -e 'const fs=require("fs");
+          const size=fs.statSync("index.html").size;
+          const budget=399799*1.15;
+          console.log("index.html size="+size+" budget="+budget);
+          if(size>budget){console.error("index.html size exceeds budget");process.exit(1);}'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
