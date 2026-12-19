@@ -36,9 +36,9 @@
     "sync-readme": "node scripts/sync-readme-stats.mjs"
   },
   "devDependencies": {
+    "@fontsource/noto-serif-sc": "^5.3.2",
+    "axe-core": "^4.14.1",
     "opencc-js": "^1.4.2",
-    "pinyin-pro": "^3.29.5",
-    "@fontsource/noto-serif-sc": "^5.3.2"
-  },
-  "dependencies": {}
+    "pinyin-pro": "^3.29.5"
+  }
 }
