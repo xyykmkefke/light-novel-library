@@ -15,3 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check-data
+      - run: npm run check-csp
+      - run: npm run audit -- --check
+      - run: npm run verify
