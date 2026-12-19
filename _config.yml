@@ -20,6 +20,8 @@ exclude:
   - data/ndl-date-fills.json
   - .github
   - .automation
+  - .pwa-kit
+  - .gitmodules
   - .gitattributes
   - package.json
   - package-lock.json
