@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-VfdWqXUkNU9gNi0NVhZTpgwPe+ffWxamE7amPT4z95Q=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-q9DmcLkiEvIZGK9jmkL8vPJ6lLMxyDGOop0/LcXNGIE=' 'sha256-p9668OpadFZ4vFELPuzcdfcxYVT9Bgm8uaPD76SrKkY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -2249,7 +2249,7 @@ body {
         var added = 0;
         list.forEach(function (v) {
           var id = String(v && v.i);
-          if (!id || byId.has(id)) return;
+          if (!id || !/^\d+$/.test(id) || byId.has(id)) return;
           if (v.img && !/^https?:/.test(v.img)) v.img = 'https://bgmimg.anibt.net/r/400/' + v.img;
           applyMetaOverride(v);
           if (loadedExtra) applyExtraToItem(v, loadedExtra);
@@ -2317,7 +2317,7 @@ body {
         var added = 0;
         list.forEach(function (v) {
           var id = String(v && v.i);
-          if (!id || byId.has(id)) return;
+          if (!id || !/^\d+$/.test(id) || byId.has(id)) return;
           applyMetaOverride(v);
           if (loadedExtra) applyExtraToItem(v, loadedExtra);
           DATA.push(v);
@@ -2389,7 +2389,7 @@ body {
         var added = 0;
         list.forEach(function (v) {
           var id = String(v && v.i);
-          if (!id || byId.has(id)) return;
+          if (!id || !/^\d+$/.test(id) || byId.has(id)) return;
           if (v.img && !/^https?:/.test(v.img)) v.img = 'https://bgmimg.anibt.net/r/400/' + v.img;
           if (Array.isArray(chMap[id])) v.ch = chMap[id];
           applyMetaOverride(v);
@@ -8538,7 +8538,11 @@ body {
       var raw;
       try {
         parsed = JSON.parse(String(reader.result));
-        raw = Array.isArray(parsed) ? parsed : (parsed.items || parsed.ids || []);
+        raw = [];
+        if (Array.isArray(parsed)) raw = parsed;
+        else if (parsed && typeof parsed === 'object') {
+          raw = Array.isArray(parsed.items) ? parsed.items : (Array.isArray(parsed.ids) ? parsed.ids : []);
+        }
       } catch (err) {
         toast('导入失败：文件格式不正确');
         return;
