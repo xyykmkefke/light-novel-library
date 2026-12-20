@@ -1,7 +1,7 @@
 # 轻小说库 · 落实与交接
 
 - 文档日期：2026-11-23
-- 当前状态：**v1.28.2 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 295/295 + 全量搜索审计 17/17 + 分片失败回归 28/28）
+- 当前状态：**v1.28.3 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 298/298 + 全量搜索审计 17/17 + 分片失败回归 28/28）
 - 项目线上：<https://xyykmkefke.github.io/light-novel-library/>
 - 本次会话日志：`reports/session-log-2026-11-23.md`
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
@@ -167,7 +167,7 @@ UI 对应：筛选栏提供「隐藏系列子卷」开关，默认开启；关�
 | 打卡日期 | `yuc_ln_days_v1` |
 | 同步日志 | `yuc_ln_synclog_v1` |
 | 本地纠错 / 别名 | `yuc_ln_meta_v1` |
-| SW 缓存 | `yuc-ln-shell-v96` |
+| SW 缓存 | `yuc-ln-shell-v97` |
 | Gist 文件名 | `yuc-light-novel-list.json` |
 | Gist payload app | `yuc-light-novel-list` |
 
@@ -3133,6 +3133,71 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 验收：verify 296 → **297/297**、check-data 0、check-deploy / check-docs 通过，随后以 **v1.27.9 / SW `yuc-ln-shell-v91`** 发布（check-shards 28/28、audit-search 17/17 同轮复跑全绿）。本地两次 SW 用例假失败的排查：建 `bc4257c` 对照 worktree 全绿（含同一份 `index.html`），确认是并行会话的浏览器进程争用，不是代码；处置与判据见记忆 `light-novel-sw-test-concurrency`。
 
+## 9.136 商业质感试点 Phase 3：字阶 / 对比度 / 命中区 / 作者行 / 键盘（2026-12-20，视觉 + 体验 + 验收，升版本 v1.28.3 + SW v97）
+
+工作区 `frontend-opt` 的「商业质感试点」第三站（前两站 cs2-schedule / cyber-egg-memo）。上游两份规范已定稿：`frontend-opt/evidence/light-novel-library-pilot/phase1-visual-direction.md`（视觉方向，r3）与 `phase2-ux-spec.md`（体验规范，r3.3）。**只改 `index.html`（CSS 追加层 + 内联脚本）与 `scripts/verify.mjs`**，不动 `data/` 快照、不动 SW 预缓存取舍、不引入任何依赖。
+
+### 改了什么
+
+- **色板与字阶收口（`<style>` 就地改 token）**：副墨 `--ink-2` `#6a5c45` → `#53452e`（纸底 7.49:1 / APCA Lc 77.1，原值 67.9 是全站副信息发虚的根因）；朱色文字与实心底拆出 `--vermilion-ink`（8.06:1）；线分三级 `--rule` / `--rule-2` / `--rule-field`（控件边界 3.51:1 满足 1.4.11 的 3:1）；遮罩改 `--scrim` + `opacity`；硬编码色 **10 → 0**（含 `#000` mask、四档书脊色带、`rgba` 遮罩）。
+- **`data-font` / `data-density` 从空转修成真生效**：`html[data-font]` 改为驱动 `--fs`（0.94 / 1 / 1.12），乘进 `--t-*` 六档字阶，`--t-xs` / `--t-lg` 用 `max(12px / 16px)` 托底（小档不破 12px 可读下限、大档不破移动端输入 16px 防缩放底线）；`html[data-density="compact"]` 补 4 条规则（隐藏作者行与 meta、压缩网格与操作行内边距）。**原来 `data-font` 改的是 `html` 的 `font-size`，而全仓没有任何 `rem` 声明 → 切了完全没反应**。
+- **字号梯度 8 → 5 级**（12 / 13 / 14 / 20 / 34，`distinctFontSizesFlag` false）：12/13/14/16/20/34 全部改走 token，5 套互不相干的 `clamp()` 收敛成 `--t-xl`，7 处明朝体 `font-weight: 500`（子集只有 400，是浏览器伪粗）回 400。
+- **卡片加作者行（`.byline`）**：始终渲染 + `min-height: 1.3em` 占位，作者来自 `data/light-novels-au.js`（205KB，**仍不进 SW SHELL 预缓存**——进 SHELL 会让首次安装多下 152KB），改为「首屏 render 之后的第一个空闲任务」加载，`ln-idx-ready` 收到 `name === 'au'` 后重绘填字：只填字不重排、**CLS 0**。`.card-link` 的 `aria-label` 同步补作者 / 日期卷数 / 状态（否则读屏听不到作者），状态角标 `aria-hidden`。
+- **键盘**：`.ctool` 进 roving（Tab 穿网格 960 站 → 3 站）；`render()` 重建后按定位符归还焦点（年份 / 状态行 / 卡片 / 筛选芯片 / 批量后落 `#grid`）；`#cardMenu` 打开即聚焦首项、Esc 与选中后归还触发按钮；年份条 roving tabindex（136 颗 → 1 个 Tab 站）+ `←/→ Home/End` 漫游；`z` 撤销上一次批量操作（8000ms，与 toast 时长同一个数）；`「更多」` 菜单 Esc 归还焦点。
+- **IME**：`compositionstart / compositionend` + `input` 监听守卫（原来守卫只挂在 `keydown`，而真正触发筛选的是 `input`，组词停顿 140ms 就会按半成品重绘闪出「没有找到」）。
+- **命中区**：桌面 24px / 触屏 44px 补齐 12-19 那轮没查到的界面——`.cprog button`（22→28）、`.epin`、`chip` 的 ✕（14×19→24 / 触屏 44）、`#filterToggle`、`.seg button`、`.spine-more`、`.chipjump`、`.chipbtn`、`.vol-head button`、`.modal-actions .btn`、`.selbox`（触屏 44）。
+- **焦点不被固定 chrome 遮挡**：`html { scroll-padding-top: calc(var(--chrome-top) + 8px) }`（桌面不压缩 sticky，只加 scroll-padding，不写 `top: -101px` 这类魔法数）；`--chrome-top` 由 `ResizeObserver` **活校准**（吸顶 chrome 随搜索展开 / 筛选芯片增减在 103↔225（390）、192↔240（1280）之间变，写死常量会低估 48px）。
+- **层叠战争 7 → 0**：`--z-*` 单一阶梯（1/2/3/4 → 10 → 80），替代原先 1/2/3/4/50/55/60/80/90/110/120/130/140/150/160/200 十六个散值。
+- **布局属性过渡 4 → 0**：`.skip-link` 改 `transform`、两处书签改 `transform: scaleY(var(--mkn))`（`--mk` 百分比保留原语义，新增 `--mkn` 无单位镜像）、统计页年度目标条改 `scaleX(var(--gp))`。
+- **未包裹 `@media (hover: hover)` 的 hover 29 → 0**：触屏不再「点一下就粘住 hover」。
+- **7 个原生 select 全部重绘**（纯 CSS：`appearance: none` + data URI 箭头，`%2387784c` 不产生裸 hex）。
+- **空态 / 页脚**：`#empty` 去四边框改「页边批注」版式（左 2px 朱线 + 左对齐，框内 11 条文案一个字没动）；页脚去掉 5 段中点链拆三行、日期用 `<time>` 且 `nowrap`。
+- **`verify` +3 条真断言**（295 → 298）：字号档位真的改变 `computed` 字号（`.card .title` 与 `.page-title` 各查一次，验下限托底）、密度档位真的压缩卡片高度、`scroll-padding-top` 不小于当前 header 高度。`首屏未加载详情包` 的口径随 au 空闲加载一并更新（详情包 extra 仍未进首屏，断言改为「extra 未加载 + au 已按空闲策略到位」）。
+
+### 实测（改前 → 改后，ui-probe 4.1.0 `--verify`）
+
+| 指标 | 基线 | 改后 |
+|---|---|---|
+| APCA Lc 低于阈值 | 263 / 1235 | **0 / 1476** |
+| 物理遮挡 occluded | 2 | **0** |
+| 触控热区 < 44px | 0 | 0 |
+| 密集热区 crowded（卡内 A / B 两类） | 1405 | **687**（A 类 card-link↔ctool 0px、B 类 ctool↔ctool 4px **已归零**；余下全部是 C / D 类固定底栏，见豁免 3） |
+| 字号梯度 | 8 级 | **5 级**（flag false） |
+| 原生 select | 7 | **0** |
+| 硬编码色 / z-index 战争 / 布局过渡 / 不安全 hover | 10 / 7 / 1 / 29 | **0 / 0 / 0 / 0** |
+| `!important`（排除 reduced-motion） | 6 | 6（未增） |
+| 顶部控制区（390） | 109px / 12.9% | **103px / 12.2%** |
+| 首张卡片 y（390 / 320） | 255 / 254 | **216 / 216** |
+| 卡高（390 / 320） | 381 / 332 | **397 / 347** |
+| 320 首屏 `firstCardY + cardH` | 586（>568，旧账） | **563 ≤ 568 ✓** |
+| 对齐轴 / 留白率 | 8 条 / 0.373 | 5 条 / 0.325 |
+| WCAG AA 不足（contrast-audit） | 0 | 0（覆盖实例 12127 → 13864） |
+| CLS / TBT | 0 / 0 | 0 / 15ms（一支 65ms 长任务，见豁免 5） |
+| `verify` | 295/295 | **298/298** |
+
+audit-rules 四视口（1280 / 1024 / 390 / 320）× 9 个状态（`shelf` / `search-open` / `filter-sheet` / `detail` / `settings` / `sync` / `mine-bulk` / `mine-empty` / `zero-result`，共 36 个采样）：**任何统计文字 < 12px = 0、桌面命中区 < 24px = 0、触屏命中区 < 44px = 0、横向溢出 0px**。基线在 `frontend-opt/evidence/light-novel-library-pilot/rules-before/`，改后在 `audit-after/`。
+
+### 豁免登记（守则 §4 四要素）
+
+1. **H06 crowded —— C 类（底栏相邻标签 0px）/ D 类（底栏 ∩ 视口下缘卡 0–6px）**。为什么：底部固定四标签栏是 12-19 的既定形态，标签各自 `flex: 1` 铺满且用 1px 分隔线（相邻 0px 是 tab bar 的通用形态）；D 类是「固定底栏压在滚动内容上」的物理必然，卡片与底栏之间的 8px 间距只能靠滚动位置出现。影响面：仅触屏；C 类 3 对（四标签相邻）、D 类每组视口下缘 1–2 张卡；已用 `body { padding-bottom }` + `scroll-padding-bottom` 保证可滚到完整可见，`audit-rules` 9 态实测触屏命中区全部 ≥ 44×44。复查：下次改底栏或网格列宽时。
+2. **H06 readingOrder 234**。为什么：与基线**完全一致（234 → 234，本轮未变）**，根因是「卡片内嵌操作行（加入 / ⋯）」在 2 列网格里的固有顺序——`.ctool` 是卡内子操作，按 DOM 顺序必然排在下一张卡的 `.card-link` 之前。影响面：读屏线性朗读顺序会先读完一张卡的全部操作再读下一张（这是卡片语义的正确顺序），仅「视觉 y 序」与 Tab 序不同。已把 Tab 站点从 960 降到 3（roving）。复查：若将来把卡片操作行改成浮层。**重排会破坏「封面 + 书名 + 操作」的卡片语义，故不改。**
+3. **A05 730 个交互元素过渡时长为 0s**（P2）。为什么：本仓的设计语汇是纸面印刷品——hover / 焦点只换颜色与边框，不加位移动画，`transition-duration: 0s` 是刻意的静态取向。影响面：无（P2 提示，不阻断）。
+4. **A01 一支 65ms 长任务（TBT 15ms）**。为什么：首屏要同步解析 480KB 内联 `<style>` + 3.1MB `data/light-novels-lite.js` 并渲染首批 60 张卡；本轮新增的作者行只在 `cardHtml` 里多拼两段字符串、`au` 索引走 `requestIdleCallback` 不进关键路径。影响面：首屏可交互延迟 +15ms（TBT 软门限 150ms 通过，同批上一站 cyber-egg-memo 也是一支 51ms 长任务同样豁免）。复查：若以后首屏 TBT > 150ms，再考虑把内联 `<style>` 外提或把 `FIRST_BATCH` 60 降到 40。**不因此拆包**（数据层与探针契约固定）。
+5. **fontSizes 为 5 级而非 12-19 时的 8 级**：已到 6 档 token 里的 5 档（16px 只在表单 / 空态出现），`distinctFontSizesFlag` 阈值是 `> 5`，当前 false。
+
+### 验收记录
+
+- `check-csp`：3 个内联脚本，3 条 sha256（`check-csp --write` 重算）；`check-data` 0 问题；`check-docs` 通过（核心 6142 / 卷包 8905 / v1.28.3 / `yuc-ln-shell-v97`）；`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）；`audit -- --check` 通过（不达标组合 0）；`verify` **298/298**。
+- `static-audit --verify`：硬契约 storageKeys 13 / hashRoutes 8 / coreFns 126→128（只增不减：新增 `syncChromeTop` 与其内 `apply` 两个本地函数）/ missingHooks 0，反作弊正常（`!important` 未增、`display:none` 隐藏交互控件未增），IME 防护无风险。
+- `gatekeeper`（v4.1）：**GATEKEEPER: PASSED** —— 6 项硬阻断全 PASS（schema / 残余 P0=P1=0 / 契约零丢失 / 零横向溢出 / 零物理遮挡 / 触屏 ≥44 且无 JS 报错），4 项软警告也全 PASS（对齐轴 5 ≤10、留白 0.325 ≥0.32、内联链接 0、TBT 15ms ≤150）。输出在 `frontend-opt/evidence/light-novel-library-pilot/gatekeeper.txt`，报告是 `audit-report.json`（5 条 finding，其中 P1 三条各配 2 条豁免：H06 / A01）。
+- 本轮临时目录（`C:\Users\ASUS\tmp-ln`、`.loop/tmp/*profile*`）已清；`screenshots/` 由 `verify` 重拍。
+
+### 已知残余（不阻断，备查）
+
+- 「页脚 / 结果栏 / 显示更多」三个数字分别说「全库著录 / 命中 / 还有」，口径已统一，但**搜索状态下 `#dataHint` 仍是全库数**（不显示「筛到 N 本」——那由结果栏承担）。
+- 类型下拉（`kind`）等 7 个 `select` 现在是纯 CSS 重绘，**展开后的选项列表仍是系统控件**（无法用 CSS 重绘）；真要完全统一需要自绘 listbox，本轮不做。
+- 320 卡高 347、`firstCardY` 216（`216 + 347 = 563 ≤ 568`，余 5px）；再叠加 `--fs: 1.12` 大档仍不折行（`.ctool` 余 14px），但已接近上限——**以后往卡片里再加一行文字前请先复算 320**。
+
 ## 10. 已知风险与决策
 
 ### 10.0 验收基建：profile 隔离与等待上限（2026-11-27，三站对齐）
@@ -3189,7 +3254,7 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致（`npm run check-docs` 自动对账，改漏一处会当场红）。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 38/38、`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）、`verify` 295/295、`check-shards` 28/28、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 38/38、`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）、`verify` 298/298、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
@@ -3199,6 +3264,6 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 ## 11. 交接提示词
 
-> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.9 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（295 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
+> 接手 `c:\Users\ASUS\Desktop\collection project\轻小说`。先读 `README.md`、`HANDOVER.md`、`reports/session-log-2026-11-23.md`，再读 `../番剧/README.md` 和 `../番剧/index.html` 的对应区段。当前 v1.27.9 已完成，后续按第 10 节风险与决策、第 9.84 节最新记录推进；任何改动后运行 `check-data` / `test-merge` / `check-deploy` / `verify`（298 项）/ `check-shards`（28 项）/ `audit-search`（17 项），push/PR 由 CI 自动跑六项，不要修改 `../番剧`。分片加载失败的处理必须连到 UI 才算修完——只给 `onerror` 赋值、没有事件监听者或没有文案/重试入口，等于没修（v1.23.2 就犯过这个错，见 9.50）。搜索相关改动必须同时过「全角 / 繁体 / 全拼 / 罗马字 / 作者 / 省略标点」六类写法，另加 v1.24.1 的平假名 ↔ 片假名与长音符两种写法，见 9.51 / 9.52；`verify` 的搜索断言是抽样，判断覆盖率必须另跑 `audit-search`（对全库逐条，见 9.52）。`verify` 在机器负载高时可能因首屏卡片未渲染而大面积假失败（失败项集中在「卡片数量」类断言），先重跑一次再怀疑代码。完成后汇报：数据统计、verify 通过数、桌面与移动端截图、线上 URL。若数据字段与本文不符，先停下来说明差异再改。
 >
 > **子代理授权**：任务中可以分派适量子代理以加快进度，不必再问（可独立并行的调研、代码审计、多文件排查、批量验证、独立模块实现）。数量 **2–3 个**为宜，不为凑数硬拆；**禁止多个子代理同时修改同一文件**（会互相覆盖），同一文件的改动由主线串行完成。分工上子代理只做「读取 / 分析 / 出结论」或各自负责互不重叠的文件，主线负责整合、验证、提交与最终汇报。交给子代理的提示必须自包含（目标、已知事实、已排除项、具体文件路径或行号、验收标准），不要写「根据你的发现去修复」这类放权式指令。子代理产出只回到主线，**必须核验真实文件改动后**才对用户汇报。完整准则见工作区 `../.workbuddy/memory/MEMORY.md`。

@@ -381,10 +381,16 @@ await acquireBrowserLock({ label: 'ln-verify' });
     const lazyExtra = await cdp.evaluate(`(() => ({
       ready: window.__LN_EXTRA_READY === true,
       script: !!document.querySelector('script[src*="light-novels-extra"]'),
+      auScript: !!document.querySelector('script[src*="light-novels-au"]'),
       coreHasAuthor: (window.LN_DATA || []).some((x) => x.au),
     }))()`);
-    check('首屏未加载详情包',
-      lazyExtra.ready === false && lazyExtra.script === false && lazyExtra.coreHasAuthor === false,
+    // 2026-12-20：口径更新 —— 详情包（extra）仍不进首屏；但作者改由 205KB 的 au 索引包在
+    // 「首屏 render 之后的第一个空闲任务」里补齐（卡片作者行始终渲染占位，只填字不重排）。
+    // au 仍然不进 SW 预缓存（进 SHELL 会让首次安装多下 152KB），所以「首屏不下载索引包」这条
+    // 在「首屏解析期」仍成立，这里改为断言「extra 未加载 + au 已按空闲策略到位」。
+    check('首屏未加载详情包（作者由 au 索引包空闲补齐）',
+      lazyExtra.ready === false && lazyExtra.script === false &&
+      lazyExtra.auScript === true && lazyExtra.coreHasAuthor === true,
       JSON.stringify(lazyExtra));
     const extraReady = await cdp.evaluate(`(async () => {
       await window.__lnLoadExtra();
@@ -2400,6 +2406,74 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     await sleep(200);
     await click('#fontSeg [data-font="lg"]');
     check('设置字号生效', (await cdp.evaluate(`(() => document.documentElement.getAttribute('data-font'))()`)) === 'lg');
+    // M-0（2026-12-20）：设置项必须真的改变**生效值**。
+    // 12-19 之前 data-font / data-density 只有属性和 localStorage 在变，CSS 里一条对应规则都没有
+    // （data-font 改的是 html 的 font-size，而全仓没有任何 rem 声明）→ 切了没反应，属「假绿」。
+    const fontScale = await cdp.evaluate(`(() => {
+      const root = document.documentElement;
+      const title = document.querySelector('#page-shelf .page-title');  // var(--t-xl)，无下限
+      const cardTitle = document.querySelector('#grid .card .title');    // var(--t-md)，下限 14px
+      if (!title || !cardTitle) return { ok: false };
+      const cur = root.getAttribute('data-font');
+      const pick = (el) => {
+        const out = {};
+        ['sm', 'md', 'lg'].forEach((k) => {
+          root.setAttribute('data-font', k);
+          out[k] = parseFloat(getComputedStyle(el).fontSize);
+        });
+        return out;
+      };
+      const head = pick(title);
+      const card = pick(cardTitle);
+      root.setAttribute('data-font', cur);
+      return { ok: true, head: head, card: card };
+    })()`);
+    // --t-xs / --t-lg 有 max(12px / 16px) 托底，所以「小」档只压得动 --t-sm 以上；
+    // 这里同时验两件事：无下限的 --t-xl 三档单调，带下限的 --t-md 大档变大、小档不破 14px。
+    check('字号档位真的改变字阶（--fs 驱动 --t-*，12px/16px 有下限托底）',
+      fontScale.ok === true &&
+      fontScale.head.lg > fontScale.head.md && fontScale.head.md > fontScale.head.sm &&
+      fontScale.card.lg > fontScale.card.md && fontScale.card.sm >= 14 &&
+      fontScale.head.sm >= 12,
+      JSON.stringify(fontScale));
+
+    const density = await cdp.evaluate(`(async () => {
+      const root = document.documentElement;
+      const card = document.querySelector('#grid .card');
+      if (!card) return { ok: false };
+      window.scrollTo(0, 0);
+      await new Promise((r) => setTimeout(r, 150));
+      const cur = root.getAttribute('data-density');
+      root.setAttribute('data-density', 'std');
+      await new Promise((r) => requestAnimationFrame(() => r(1)));
+      const std = Math.round(card.getBoundingClientRect().height);
+      root.setAttribute('data-density', 'compact');
+      await new Promise((r) => requestAnimationFrame(() => r(1)));
+      const compact = Math.round(card.getBoundingClientRect().height);
+      root.setAttribute('data-density', cur);
+      return { ok: true, std: std, compact: compact };
+    })()`);
+    check('卡片密度档位真的压缩卡片高度（紧凑少一行作者与 meta）',
+      density.ok === true && density.std > 0 && density.compact > 0 && density.compact < density.std,
+      JSON.stringify(density));
+
+    const scrollPad = await cdp.evaluate(`(() => {
+      const cs = getComputedStyle(document.documentElement);
+      const hdr = document.querySelector('header');
+      const chips = document.getElementById('filterChips');
+      const hdrH = hdr ? Math.round(hdr.getBoundingClientRect().height) : 0;
+      return {
+        top: cs.scrollPaddingTop,
+        bottom: cs.scrollPaddingBottom,
+        header: hdrH,
+        chromeVar: cs.getPropertyValue('--chrome-top').trim(),
+        chipsShown: chips ? !chips.hidden : false,
+      };
+    })()`);
+    check('吸顶栏 / 底栏高度已折进 scroll-padding（键盘焦点不被固定 chrome 遮挡）',
+      parseFloat(scrollPad.top) > 0 && parseFloat(scrollPad.top) >= scrollPad.header &&
+      parseFloat(scrollPad.chromeVar) >= scrollPad.header,
+      JSON.stringify(scrollPad));
     await sleep(500);
     const offlineInfo = await cdp.evaluate(`(() => ({
       text: document.getElementById('offlineInfo').textContent,
