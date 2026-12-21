@@ -46,7 +46,7 @@
 
 - v1.28.5：年份尺（14px 数字 + 10 年刻线 + 朱红 active 药丸）、作者 600 / meta 12px 表格数字、操作按钮去填充（hover/focus 抬朱）、页脚行/列 gap 8px；几何盒不变。
 - v1.28.6：详情 `#detailContinue`「继续读 · 第 N 卷」主动作（读满隐藏并归焦，避开既有 `#detailNext`）；新增第五状态「搁置」，贯通状态行 / 菜单 / 批量 / 分组 / 筛选。
-- 验证：`npm run verify` 302/302（298 + 4 条真断言）、test-merge 41/41、check-docs/csp/deploy 通过；`ux-round2-20261221/release-light-novel` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。README 当前验收项数已同步为 302。
+- 验证：`npm run verify` 305/305（302 + 3 条真断言）、test-merge 41/41、check-docs/csp/deploy 通过；`ux-round2-20261221/release-light-novel` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。README 当前验收项数已同步为 305。
 
 ### 2026-12-21 R4-E 收口（v1.28.6，未升版）
 
@@ -56,6 +56,15 @@
 - **首屏焦点归还**：新增 `reclaimInitialFocus()`。加载完成后若 `document.activeElement` 非用户主动地落在 `.years .pill` / `.card` 上，退回 `body`；一旦检测到真实键盘/指针交互（`keydown/pointerdown/mousedown/touchstart/wheel`）即整体停用，不动 K-4d 的 `restoreFocus`、不动 roving tabindex（当前项 `tabindex=0` 仍在，但不自动 `focus()`）。自检：手动聚焦年份 pill → 派发 `ln-rest-ready` → `activeElement` 由 pill 变为 `BODY`。
 - **卡片动作行降噪**：`.ctool` 只改视觉权重、不动尺寸/内边距——「卷」降为纯文字（去边框底色、`--ink-2`）；「＋加入」默认仅 `--rule-field` 浅描边（守 3:1），hover / 卡片聚焦 / 自身焦点才落朱红实心；「⋯」降到 `--ink-2`（opacity .7），hover/focus 提亮到 `--ink`。**卡高 390=397 / 320=347、首卡 y=216/216 逐像素未变**。
 
-验证：`check-csp` 3 内联脚本 / 3 条 sha256 通过（改动后 `--write` 重算）；`check-docs`、`check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **302/302**（含「全库失败区分并给重试」「点击重试恢复检索」「加载中不误报」「无 JS 异常」「详情翻页焦点」等全 PASS）。
+验证：`check-csp` 3 内联脚本 / 3 条 sha256 通过（改动后 `--write` 重算）；`check-docs`、`check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **305/305**（含「全库失败区分并给重试」「点击重试恢复检索」「加载中不误报」「无 JS 异常」「详情翻页焦点」等全 PASS）。
 
 截图：`frontend-opt/evidence/audit-round3-20261221/r4e/`（`desktop-1440.png` / `mobile-390.png` / `offline-fail.png`（rest 503，列表保留 240 张）/ `loading-slow.png`（rest 延迟 40s，18s 看门狗触发慢网态））。
+
+### 2026-12-22 R5-C 书评「含剧透」标记与默认折叠（数据向后兼容）
+
+书评/短评新增可选「含剧透」标记：写入侧详情书评表单加勾选（触屏 44px / 桌面 24px、label 可点）；展示侧「笔记 · 统计」页书评汇总区，`sp` 为真的评论默认折叠成一行「含剧透，点击展开」，点击展开全文、再次点击收起。**不改 sync 协议与 localStorage key，`sp` 为内部记录可选字段（0/1），仅当为真时导出/推送补一个 `spoiler: true`，非剧透条目数据形状与旧版完全一致。**
+
+- **数据兼容**：`normalizeEntry` 缺 `sp` 视为 0；导入 `importedEntryFrom` / 合并 `mergeImportedEntry`、云同步 `buildPayload` / `mergeRemoteState`（含 `sameRecord` / `sameContent` / 逐字段取新）均透传 `sp`，未知字段不报错不丢；跨标签页 `adoptForeignState` 随 `rvU` 一起并回 `sp`。
+- **可访问性**：折叠按钮 `aria-expanded` + `aria-controls`（`spoilerBody-<id>`），展开后焦点不移走；`prefers-reduced-motion` 下淡入沿用既有降级；触屏命中 ≥44、桌面 ≥24。
+- **不破**：卡高 390=397 / 320=347、首卡 y=216/216、320 无横向溢出、`--fs` 档位、命中区均未动。
+- **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希）；`test-merge` 41/41；`check-docs` / `check-deploy` 通过；`npm run verify` **305/305**（新增 3 条真断言：`sp` 落库、导出保留 `spoiler`、书评区默认折叠且展开后正文可读）。README / HANDOVER 验收项数已同步为 305。

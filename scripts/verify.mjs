@@ -1219,11 +1219,62 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('评分写入阅读记录', Number(reviewEntry?.r) === 9, `r=${reviewEntry?.r}`);
     check('短评写入阅读记录', reviewEntry?.rv === '测试短评', reviewEntry?.rv);
     check('笔记写入阅读记录', reviewEntry?.nt === '测试笔记', reviewEntry?.nt);
+    // ---- 含剧透：勾选写入可选字段 sp（未勾选则为 0，旧数据形状不变）----
+    const spoilerCheckbox = await cdp.evaluate(`(() => !!document.getElementById('reviewSpoiler'))()`);
+    await cdp.evaluate(`(() => {
+      const box = document.getElementById('reviewSpoiler');
+      if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
+      document.getElementById('reviewSave').click();
+    })()`);
+    await sleep(300);
+    const spoilerEntry = await cdp.evaluate(`(() => JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}')[${JSON.stringify(pick.id)}])()`);
+    check('书评可标记含剧透并写入记录',
+      spoilerCheckbox === true && Number(spoilerEntry?.sp) === 1,
+      `checkbox=${spoilerCheckbox} sp=${spoilerEntry?.sp}`);
     check('详情元信息显示我的评分',
       /我的评分/.test(await cdp.evaluate(`(() => document.getElementById('detailMeta').textContent)()`)));
     await click('.spine-item[data-tab="mine"]');
     check('卡片显示我的评分角标', (await count('.badge.myrating')) > 0);
     check('书评时间戳单独记录', Number(reviewEntry?.rvU) > 0);
+
+    // ---- 含剧透评论：书评区默认折叠为一行提示，点击展开可读 ----
+    await click('.spine-item[data-tab="stats"]');
+    await sleep(300);
+    const spoilerCollapsed = await cdp.evaluate(`(() => {
+      const item = document.querySelector('#statsPanel .review-item.is-spoiler');
+      if (!item) return { ok: false };
+      const btn = item.querySelector('[data-spoiler-toggle]');
+      const body = btn ? document.getElementById(btn.getAttribute('aria-controls')) : null;
+      return {
+        ok: true,
+        hasBtn: !!btn,
+        expanded: btn && btn.getAttribute('aria-expanded'),
+        hidden: body ? body.hidden : null,
+        label: btn ? btn.textContent : ''
+      };
+    })()`);
+    const spoilerExpanded = await cdp.evaluate(`(() => {
+      const item = document.querySelector('#statsPanel .review-item.is-spoiler');
+      const btn = item && item.querySelector('[data-spoiler-toggle]');
+      if (!btn) return { ok: false };
+      btn.click();
+      const body = document.getElementById(btn.getAttribute('aria-controls'));
+      return {
+        ok: true,
+        expanded: btn.getAttribute('aria-expanded'),
+        hidden: body ? body.hidden : null,
+        text: body ? (body.textContent || '').trim() : ''
+      };
+    })()`);
+    check('含剧透评论在书评区默认折叠、点击展开后可读',
+      spoilerCollapsed.ok && spoilerCollapsed.hasBtn && spoilerCollapsed.expanded === 'false' &&
+      spoilerCollapsed.hidden === true && /含剧透/.test(spoilerCollapsed.label) &&
+      spoilerExpanded.ok && spoilerExpanded.expanded === 'true' && spoilerExpanded.hidden === false &&
+      spoilerExpanded.text.length > 0,
+      JSON.stringify({ c: spoilerCollapsed, e: spoilerExpanded }));
+    // 回到详情，继续后续导出 / 草稿断言
+    await cdp.evaluate(`(() => { location.hash = 'd=' + ${JSON.stringify(pick.id)}; })()`);
+    await sleep(300);
 
     // 导出内容应包含书评字段（拦截 Blob 读取，不真正下载）
     await cdp.evaluate(`(() => {
@@ -1243,6 +1294,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('导出 JSON 含评分与短评',
       exportedItem?.rating === 9 && exportedItem?.review === '测试短评',
       JSON.stringify({ r: exportedItem?.rating, rv: exportedItem?.review }));
+    check('导出 JSON 保留含剧透标记', exportedItem?.spoiler === true, String(exportedItem?.spoiler));
 
     // CSV 单元格里的裸 \r 必须被引号包裹，否则一条记录会被拆成两行、后面全部错列。
     //

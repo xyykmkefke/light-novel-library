@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-MB3Ate3y7pte0oBq5VbvPcdGvB5PiWs+6Z+WbPuVrZg=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-QcsFCIfxNosH+rz5BF4l/G0RaFx1neO0YNDSXhSipu4=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1351,6 +1351,30 @@ body.sheet-open { overflow: hidden; }
 .review textarea { width: 100%; margin-bottom: 8px; background: var(--paper-2); }
 .review-foot { display: flex; align-items: center; gap: 10px; }
 .review-count { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-2); margin-right: auto; }
+/* 含剧透勾选：桌面 24px 命中、触屏 44px；label 整体可点，勾选框跟随朱红强调色 */
+.spoiler-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 2px 0 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+.spoiler-field input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--vermilion);
+  cursor: pointer;
+}
+.spoiler-field:focus-within { color: var(--ink); }
+@media (pointer: coarse), (max-width: 768px) {
+  .spoiler-field { min-height: 44px; gap: 10px; }
+  .spoiler-field input[type="checkbox"] { width: 22px; height: 22px; }
+}
 
 .similar { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 12px; }
 .similar-head { color: var(--ink-2); font-size: var(--t-xs); margin-bottom: 8px; }
@@ -1558,6 +1582,38 @@ body.sheet-open { overflow: hidden; }
 }
 .review-side { display: flex; gap: 8px; font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-2); flex: 0 0 auto; }
 .review-side .rs { color: var(--vermilion-ink); }
+/* 含剧透评论：默认折叠为一行提示，点击展开全文；标题仍可点击进详情 */
+.review-item.is-spoiler { align-items: flex-start; flex-wrap: wrap; }
+.review-title-btn {
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: var(--t-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+@media (hover: hover) { .review-title-btn:hover { color: var(--vermilion-ink); } }
+.spoiler-toggle {
+  align-self: flex-start;
+  margin-top: 4px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px dashed var(--rule-field);
+  border-radius: var(--radius-xs);
+  background: var(--paper-2);
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+@media (hover: hover) { .spoiler-toggle:hover { color: var(--ink); border-color: var(--vermilion); } }
+.spoiler-toggle[aria-expanded="true"] { color: var(--vermilion-ink); border-style: solid; }
+.spoiler-body { margin-top: 6px; }
+.spoiler-body[hidden] { display: none; }
+@media (pointer: coarse), (max-width: 768px) {
+  .spoiler-toggle { min-height: 44px; padding: 8px 12px; }
+}
 .stats-empty { text-align: center; padding: 40px 12px; }
 .stat-action { margin-top: 8px; }
 
@@ -3958,6 +4014,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         rvU: Math.max(0, Math.round(Number(v.rvU) || 0)),
         fm: hasOwn(FORMATS, v.fm) ? v.fm : '',
         ow: v.ow ? 1 : 0,
+        // 含剧透标记：旧数据无此字段一律当 false（0），保持向后兼容
+        sp: v.sp ? 1 : 0,
         // 格式 / 藏书的标记时间必须保留：云同步按 mu 决定「谁更新」，
         // 读回时丢掉就等于每次刷新后标记时间归零，别的设备一次旧推送
         // 就能把本机刚选的格式/藏书覆盖回去（v1.27.x 加 mu 时漏了这一处）。
@@ -3966,7 +4024,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     }
     return {
       s: 'done', t: Number(v) || Date.now(), vol: 0, u: Number(v) || Date.now(), f: 0,
-      r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, mu: 0
+      r: 0, rv: '', nt: '', rvU: 0, fm: '', ow: 0, sp: 0, mu: 0
     };
   }
   // #entry-core-end
@@ -4178,6 +4236,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           var picked = false;
           if (Number(diskEntry.rvU) > Number(local.rvU)) {
             local.r = diskEntry.r; local.rv = diskEntry.rv; local.nt = diskEntry.nt;
+            local.sp = diskEntry.sp;
             local.rvU = diskEntry.rvU;
             picked = true;
           }
@@ -6079,6 +6138,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         r: Number(e.r) || 0,
         rv: rv,
         nt: nt,
+        sp: Number(e.sp) ? 1 : 0,
         u: Number(e.rvU) || Number(e.u) || Number(e.t) || 0
       });
     });
@@ -6379,6 +6439,22 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           var excerpt = rv.rv || rv.nt;
           var side = (rv.r ? '<span class="rs">★ ' + rv.r + '</span>' : '') +
             (rv.u ? '<span>' + fmtDate(rv.u) + '</span>' : '');
+          if (rv.sp) {
+            // 含剧透：默认折叠成一行提示按钮，点击展开全文；标题仍可点进详情。
+            // 不能用「按钮套按钮」，故外层改 div，标题用 button 承载 data-stats-review。
+            var sid = escapeHtml(rv.i);
+            var bodyId = 'spoilerBody-' + sid;
+            return '<div class="review-item is-spoiler">' +
+              '<span class="review-main">' +
+                '<button class="review-title-btn" type="button" data-stats-review="' + sid +
+                  '" title="查看《' + escapeHtml(rv.title) + '》详情">' + escapeHtml(rv.title) + '</button>' +
+                '<button class="spoiler-toggle" type="button" data-spoiler-toggle aria-expanded="false"' +
+                  ' aria-controls="' + bodyId + '">含剧透，点击展开</button>' +
+                '<span class="review-excerpt spoiler-body" id="' + bodyId + '" hidden>' +
+                  escapeHtml(excerpt) + '</span>' +
+              '</span>' +
+              '<span class="review-side">' + side + '</span></div>';
+          }
           return '<button class="review-item" type="button" data-stats-review="' + escapeHtml(rv.i) +
             '" title="查看《' + escapeHtml(rv.title) + '》详情">' +
             '<span class="review-main"><span class="review-title">' + escapeHtml(rv.title) + '</span>' +
@@ -6478,6 +6554,17 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   }
 
   $('statsPanel').addEventListener('click', function (e) {
+    // 含剧透折叠：先于「打开详情」判断，避免点到提示按钮时误开详情
+    var spo = e.target.closest('[data-spoiler-toggle]');
+    if (spo) {
+      var bodyId = spo.getAttribute('aria-controls');
+      var body = bodyId ? document.getElementById(bodyId) : null;
+      var open = spo.getAttribute('aria-expanded') === 'true';
+      if (body) body.hidden = open;
+      spo.setAttribute('aria-expanded', String(!open));
+      spo.textContent = open ? '含剧透，点击展开' : '收起剧透';
+      return;
+    }
     var rv = e.target.closest('[data-stats-review]');
     if (rv && rv.dataset.statsReview) { openDetail(rv.dataset.statsReview); return; }
     var up = e.target.closest('[data-upnext]');
@@ -7253,6 +7340,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           escapeHtml(rvText) + '</textarea>' +
         '<textarea id="reviewNote" maxlength="1000" placeholder="笔记：剧情、感想、想读的卷……" aria-label="笔记">' +
           escapeHtml(ntText) + '</textarea>' +
+        '<label class="spoiler-field"><input type="checkbox" id="reviewSpoiler"' +
+          (mine.sp ? ' checked' : '') + ' aria-label="含剧透"> <span>含剧透</span></label>' +
         '<div class="review-foot"><span class="review-count" id="reviewCount">' +
           rvText.length + '/140 · ' + ntText.length + '/1000</span>' +
           '<button class="btn primary" type="button" id="reviewSave">保存书评</button></div>';
@@ -8998,6 +9087,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     var entry = myMap[id];
     entry.rv = String(($('reviewShort') || {}).value || '').slice(0, 140).trim();
     entry.nt = String(($('reviewNote') || {}).value || '').slice(0, 1000).trim();
+    entry.sp = ($('reviewSpoiler') && $('reviewSpoiler').checked) ? 1 : 0;
     entry.u = Date.now();
     entry.rvU = entry.u;
     markDay();
@@ -9473,7 +9563,9 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         reviewUpdatedAt: entry.rvU || 0,
         format: entry.fm || '',
         owned: entry.ow ? 1 : 0,
-        formatUpdatedAt: entry.mu || 0
+        formatUpdatedAt: entry.mu || 0,
+        // 含剧透：仅在为 true 时写入，非剧透条目导出形状与旧版完全一致
+        spoiler: entry.sp ? true : undefined
       };
     });
     var payload = {
@@ -9618,6 +9710,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       rvU: rvU,
       fm: entry && hasOwn(FORMATS, entry.format) ? entry.format : '',
       ow: entry && entry.owned ? 1 : 0,
+      sp: entry && entry.spoiler ? 1 : 0,
       mu: Math.max(0, Math.round(Number(entry && entry.formatUpdatedAt) || 0))
     };
   }
@@ -9632,6 +9725,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     if (wroteReview) {
       var inRvU = Math.max(0, Math.round(Number(entry.reviewUpdatedAt) || Number(entry.updatedAt) || 0));
       cur.rvU = Math.max(Number(cur.rvU) || 0, inRvU);
+      // 含剧透标记随书评一起并入：本机原本没有这条书评时，照导入方的剧透意图落地
+      cur.sp = entry.spoiler ? 1 : 0;
     }
     // 格式与藏书按标记时间取新：旧备份不带 formatUpdatedAt 时保留本地标记
     var inMu = Math.max(0, Math.round(Number(entry.formatUpdatedAt) || 0));
@@ -9741,6 +9836,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     ids.forEach(function (id) {
       snapshot[id] = { s: myMap[id].s, t: myMap[id].t, vol: myMap[id].vol, u: myMap[id].u, f: myMap[id].f,
         r: myMap[id].r || 0, rv: myMap[id].rv || '', nt: myMap[id].nt || '', rvU: myMap[id].rvU || 0,
+        sp: myMap[id].sp || 0,
         fm: myMap[id].fm || '', ow: myMap[id].ow ? 1 : 0, mu: myMap[id].mu || 0 };
     });
     // 草稿必须一起进快照。清空时会 persistDrafts({}) 把**所有**未保存的书评一起清掉，
@@ -10099,7 +10195,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           reviewUpdatedAt: e.rvU || 0,
           format: e.fm || '',
           owned: e.ow ? 1 : 0,
-          formatUpdatedAt: e.mu || 0
+          formatUpdatedAt: e.mu || 0,
+          spoiler: e.sp ? true : undefined
         };
       }),
       deleted: myDeleted,
@@ -10125,6 +10222,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       (Number(a.rvU) || 0) === (Number(b.rvU) || 0) &&
       String(a.fm || '') === String(b.fm || '') &&
       (Number(a.ow) ? 1 : 0) === (Number(b.ow) ? 1 : 0) &&
+      (Number(a.sp) ? 1 : 0) === (Number(b.sp) ? 1 : 0) &&
       (Number(a.mu) || 0) === (Number(b.mu) || 0);
   }
   function mergeRemoteState(map, deleted, remote, totalOf, stats) {
@@ -10152,6 +10250,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         // 格式 / 藏书：按 formatUpdatedAt 单独取新，旧客户端不带该字段时不会冲掉本地标记
         fm: FORMAT_KEYS.indexOf(it.format) >= 0 ? it.format : '',
         ow: it.owned ? 1 : 0,
+        sp: it.spoiler ? 1 : 0,
         mu: Math.max(0, Math.round(Number(it.formatUpdatedAt) || 0))
       };
       var tomb = Number(remoteDeleted[id]) || Number(deleted[id]) || 0;
@@ -10171,7 +10270,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         String(l.rv || '') === r.rv &&
         String(l.nt || '') === r.nt &&
         String(l.fm || '') === r.fm &&
-        (Number(l.ow) ? 1 : 0) === r.ow;
+        (Number(l.ow) ? 1 : 0) === r.ow &&
+        (Number(l.sp) ? 1 : 0) === r.sp;
       if (r.u > lU) {
         if (!sameContent) bump('remoteNewer');
       } else if (lU > r.u) {
@@ -10207,6 +10307,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         rv: reviewSrc.rv || '',
         nt: reviewSrc.nt || '',
         rvU: Math.max(lRvU, rRvU),
+        // 含剧透标记跟随「书评来源」一侧，保证展开/折叠与正文同源
+        sp: reviewSrc.sp ? 1 : 0,
         fm: FORMAT_KEYS.indexOf(fmtSrc.fm) >= 0 ? fmtSrc.fm : '',
         ow: fmtSrc.ow ? 1 : 0,
         mu: Math.max(lMu, rMu)
