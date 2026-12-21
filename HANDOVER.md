@@ -3254,13 +3254,13 @@ audit-rules 四视口（1280 / 1024 / 390 / 320）× 9 个状态（`shelf` / `se
 
 1. **版本五处**：`index.html` meta + 页脚、`package.json`、`package-lock.json`（两处）、`manifest.webmanifest`，与 README / HANDOVER 当前状态一致（`npm run check-docs` 自动对账，改漏一处会当场红）。
 2. **SW 缓存**：有数据或壳文件变化时把 `yuc-ln-shell-vN` 升一版；只改文档或 CI 不需要升。
-3. **验收**：`check-data` 0 问题、`test-merge` 38/38、`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）、`verify` 298/298、`check-shards` 28/28、`audit-search` 17/17。
+3. **验收**：`check-data` 0 问题、`test-merge` 38/38、`check-deploy` 通过（32 项排除 / 120 个运行时文件 / 10 个运行时数据包，含 2026-12-21 新增的 `STATUS.md`）、`verify` 298/298、`check-shards` 28/28、`audit-search` 17/17。
 4. **CI**：commit → push `main`，六项自动验收（`check-data`、`test-merge`、`check-deploy`、`verify`、`check-shards`、`audit-search`）全绿。
 5. **线上复核**：Pages 构建后确认 meta / 页脚版本、数据条数与 SW 缓存名。
 6. **收尾**：更新 README / HANDOVER / 会话日志，打 `vN` tag。
 7. **同源隔离**：缓存名与清理范围固定在 `yuc-ln-` 前缀，不触碰番剧 / galgame。
 8. **许可**：MIT，署名 Deckard（见 `LICENSE`）。
-9. **部署边界**：`_config.yml` 只发布运行时文件，排除脚本、报告、截图、文档、`package*.json` 与全部构建输入（完整核心、`data/*.json`）；`npm run check-deploy` 校验 31 项排除、120 个运行时文件（其中 10 个数据包）未被误排除、页面/SW 引用齐全。上线后确认 `/scripts/verify.mjs`、`/screenshots/desktop.png`、`/data/light-novels.js` 返回 404，运行时文件返回 200。
+9. **部署边界**：`_config.yml` 只发布运行时文件，排除脚本、报告、截图、文档、`package*.json` 与全部构建输入（完整核心、`data/*.json`）；`npm run check-deploy` 校验 32 项排除、120 个运行时文件（其中 10 个数据包）未被误排除、页面/SW 引用齐全。上线后确认 `/scripts/verify.mjs`、`/screenshots/desktop.png`、`/data/light-novels.js` 返回 404，运行时文件返回 200。
 
 ## 11. 交接提示词
 

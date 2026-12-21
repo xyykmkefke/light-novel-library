@@ -1,0 +1,43 @@
+# STATUS · light-novel-library
+
+- 状态：已完成
+- 一句话说明：本地优先的轻小说文库浏览与阅读记录（暖纸 · 朱红 · 衬线书名 · 书本题材），单文件 `index.html` + CSP 哈希白名单。
+- 规范来源：`frontend-opt/specs/modern-ux-20261221.md`（五仓「克制高级 · 现代交互」改造 v1）。
+
+## 2026-12-21 现代克制改版
+
+**裁决登记：放宽零圆角 / 无阴影 / 无过渡的旧限制，收敛配色。** 裁决顺序：可访问性硬底线 > 现代克制 > 题材身份 > 既有装饰。旧宪章 / 旧 pilot 里与规范冲突的「零圆角、无阴影、无过渡、纸纹装饰、靛蓝第二强调色」自本条起让位；纸色、朱红、衬线书名、书脊竖排（我的书架）与书签母题保留。
+
+**风格放宽（只改视觉层，不动数据层 / URL 契约 / localStorage key / 功能入口）**：
+
+- **圆角刻度**：`--radius-lg: 12px`（弹层 / 面板 / 空态卡）、`--radius: 10px`（卡片 / 菜单 / 提示）、`--radius-sm: 8px`（按钮 / 输入 / 侧栏项 / 分段控件）、`--radius-xs: 6px`（封面 / 徽标 / 小件）、`--radius-pill: 999px`（胶囊 / 回顶）。卡片 10、封面 6。
+- **阴影**：只保留极浅三层 token（`--shadow-1` 卡片静置 / `--shadow-2` hover 抬升与菜单 / `--shadow-3` 弹层）+ `--shadow-header`（吸顶头部滚动后）。
+- **动效**：`--ease: cubic-bezier(.2, 0, 0, 1)` + `--dur-1: 140ms`（颜色 / 边框 / 悬停 / 按压）+ `--dur-2: 220ms`（浮层 / 面板）；`--ease-1` 别名指向 `--ease`；只动 `transform / opacity / color / background-color / border-color / box-shadow`。`prefers-reduced-motion: reduce` 下过渡压到 0.01ms、新进入动画全部关闭；`html[data-motion="reduce"]` 的 blanket 保留。
+- **配色收敛**：朱红是唯一强调色（`--accent: var(--vermilion)`：焦点环、选中态、主操作、徽标、进度条）；靛蓝只做链接（`a` / `.linkbtn` / 页脚链接），状态徽标、同步 pill、相似推荐、格式选中、批量选择框等原靛蓝位改用墨 / 朱 / 纸底差。
+- **分隔线降噪**：`--rule` `#cbbd95 → #d9cea9`、`--rule-2` `#b3a57b → #c7b993`；控件边界仍用 `--rule-field`（3.51:1 ≥ 3:1，守住 1.4.11）。去掉封面占位纸纹与虚线框（书签槽改实线浅线）。
+- **保留**：暖纸底（`--paper` / `--paper-2` / `--paper-edge`）、朱红、衬线书名与标题（`--serif` 仍只做书名 / 标题 / 刊头）、我的书架竖排书脊与朱红书签、`--fs` 字号档位、卡高与首卡预算、全部功能入口与快捷键。
+
+**交互基线（规范 §3.4 必改 ①–⑦ + §2 T1–T12）**：
+
+- **① 侧栏**：桌面左栏去竖排（`vertical-rl`）改现代侧栏（196px，图标 + 文字左对齐，hover 浅底，选中浅底 + 左条 + 轻阴影）；移动底栏改现代 tabbar（图标 + 文字，顶部 2px 选中指示，56px 高与 `--tabbar-total` 对齐）；四个入口与 `.spine-item[data-tab]` 契约不变，新增 nav 内方向键 roving 焦点（`tabindex` 当前项 0、其余 -1，同步于 `syncControls` / `setTab`）。
+- **② 卡片**：圆角 10、封面圆角 6、浅边（`--paper-edge`）+ 静置 `--shadow-1` + hover 抬 1px / `--shadow-2` / 边界强化；操作行轻量（`＋ 加入` 改浅底细圆角小按钮，图标按钮弱化，不再纯文字）；徽标改圆角浮片。
+- **③ 搜索**：圆角 10 + 浅底差；有值时右侧出现清除按钮（`#searchClear`，显隐由 `:not(:placeholder-shown)` 驱动，程序性赋值同步）；`/` 聚焦保留；`Esc` 清空并失焦。
+- **④ 分隔线转浅**：见上。
+- **⑤ 朱红唯一强调、靛蓝仅链接**：见上。
+- **⑥ 弹层 / 面板**：筛选 sheet、详情、设置、同步、帮助统一圆角 12 + 遮罩淡入 + 面板 `opacity + translateY(8px)` 220ms 进入；`:has()` 在任一模态层可见时锁 body 滚动；Esc 关 / 点遮罩关 / 归还焦点 / 焦点陷阱沿用既有实现。菜单 / 联想面板圆角 10 + 轻阴影 + 140ms 淡入。
+- **⑦ T1–T12**：T1 动效 token 与降级；T2 hover / active `scale(.98)` / 触屏去 tap highlight；T3 `:focus-visible` 统一 2px `--accent` + 2px 偏移；T4 弹层；T5 搜索清除 + `/` + Esc + 空态引导与清除动作（空态改紧凑居中卡，不占半屏）；T6 吸顶头部滚 >8px 加 `--shadow-header`（`html.scrolled`）；T7 空态 / 加载统一紧凑居中；T8 键盘（`/`、`Esc`、`?`、`Z`、`J/K`、方向键、nav roving 保留 / 新增）；T9 触屏 ≥44 / 输入 ≥16 / safe-area 保留；T10 首屏信息架构不变（桌面刊头 + 筛选行 + 内容，移动首行 ≤1 行控件）；T11 toast 墨底纸字、普通提示 2000ms（带撤销仍 8000ms）、底部居中；T12 视图 / tab 切换 140ms 淡入（去 3D 翻页旋转），筛选结果即时重绘不闪跳。
+
+**不破（逐项核对）**：
+
+- 卡高 390 = 397、320 = 347（与改前一致，逐像素未变）；首卡 y 390/320 = 216/216；桌面 `--chrome-top` 192、移动 103 与 header 实测一致。
+- `html[data-motion="reduce"]` blanket、`prefers-reduced-motion` 降级、`--fs` 三档真断言、320 无横向溢出、命中区（桌面 ≥24 / 触屏 ≥44）、可见字 ≥12 均保持；`npm run audit -- --check`（contrast-audit）通过：覆盖文字实例 13864 / 去重组合 210 / 不达标 0。
+- 不新增硬编码颜色：新颜色全部是 `:root` token（`--radius-*` / `--shadow-*` / `--accent`），组件规则只引 `var(--*)`；内联脚本改动后已重算 CSP 哈希；CSS 注释不含字面脚本标签。
+
+**验收**：`check-csp` 通过（3 个内联脚本 / 3 条 sha256）；`check-docs` 通过；`check-deploy` 通过（32 项排除 / 120 个运行时文件 / 10 个运行时数据包，新增 `STATUS.md` 已加入 `_config.yml` exclude，HANDOVER §10.1 计数同步）；`verify` 298/298；`audit -- --check` 通过（210/210）；`audit-rules` 四视口（1280 / 1024 / 390 / 320）文字 <12px = 0、桌面命中 <24px = 0、触屏命中 <44px = 0、横向溢出 0px。实测卡高 390 = 397 / 320 = 347、首卡 y = 216 / 216、header 192 / 103、tabbar 56px。截图见 `frontend-opt/evidence/modern-ux-20261221/after/light-novel/`（d1440 / m390 / m390b / hover / overlay / n320）。
+
+**已知缺口 / 风险（不阻断）**：
+
+- 筛选结果「即时重绘」而非逐卡淡入（规范 T12 允许瞬时，避免输入时 60 张卡反复闪）。
+- 下拉选项列表仍是系统控件（沿用 12-19 的纯 CSS 重绘 select）。
+- 桌面 1024 视口因侧栏加宽（196px），网格列数由 6 列变 5 列；1280 / 1440 列数不变（7 列）。
+- toast 收起态加 `visibility: hidden`：淡入保留、淡出瞬时隐藏（换掉 220ms 淡出，避免不可见文字仍被对比度审计/读屏读到）。
