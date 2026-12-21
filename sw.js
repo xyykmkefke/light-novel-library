@@ -1,5 +1,5 @@
 // 应用壳离线缓存：首页网络优先并带超时回退，其余同源资源缓存优先、后台更新
-var CACHE = 'yuc-ln-shell-v97';
+var CACHE = 'yuc-ln-shell-v98';
 // 索引包（pyf/rpy/au）故意不进预缓存：它们是按需加载的，进 SHELL 会让首次安装多下 152KB。
 // 字体（fonts/files/*.woff2，约 4.5MB 子集）同理不进预缓存：首装体积不翻倍，
 // 改走运行时 SWR（cache-first + 后台更新），见 fetch 事件里的字体分支。

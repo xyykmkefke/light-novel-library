@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#f0e6cf">
-<meta name="version" content="1.28.3">
+<meta name="version" content="1.28.4">
 <style>
 @import url("fonts/noto-serif-sc-400.css");
 
@@ -2131,9 +2131,10 @@ footer.wrap {
   color: var(--ink-2);
   line-height: var(--lh-read);
 }
-.foot-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.foot-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
 .foot-line > span + span { border-left: 1px solid var(--rule); padding-left: var(--sp-2); }
-.foot-line > span { display: inline-flex; align-items: baseline; gap: var(--sp-1); }
+.foot-line > span + span a { margin-left: 8px; }
+.foot-line > span { display: inline-flex; align-items: baseline; gap: 8px; }
 .foot-ver { font-family: var(--mono); font-size: var(--t-xs); }
 #dataUpdated { white-space: nowrap; }
 
@@ -2496,7 +2497,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   </div>
   <div class="foot-line">
     <span>数据更新于 <time id="dataUpdated" title="数据快照生成时间">—</time></span>
-    <span class="foot-ver" title="项目版本">v1.28.3</span>
+    <span class="foot-ver" title="项目版本">v1.28.4</span>
   </div>
 </footer>
 
