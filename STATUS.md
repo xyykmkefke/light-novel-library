@@ -41,3 +41,9 @@
 - 下拉选项列表仍是系统控件（沿用 12-19 的纯 CSS 重绘 select）。
 - 桌面 1024 视口因侧栏加宽（196px），网格列数由 6 列变 5 列；1280 / 1440 列数不变（7 列）。
 - toast 收起态加 `visibility: hidden`：淡入保留、淡出瞬时隐藏（换掉 220ms 淡出，避免不可见文字仍被对比度审计/读屏读到）。
+
+### 2026-12-21 晚：第三轮竞品驱动 UX（v1.28.5 / v1.28.6）
+
+- v1.28.5：年份尺（14px 数字 + 10 年刻线 + 朱红 active 药丸）、作者 600 / meta 12px 表格数字、操作按钮去填充（hover/focus 抬朱）、页脚行/列 gap 8px；几何盒不变。
+- v1.28.6：详情 `#detailContinue`「继续读 · 第 N 卷」主动作（读满隐藏并归焦，避开既有 `#detailNext`）；新增第五状态「搁置」，贯通状态行 / 菜单 / 批量 / 分组 / 筛选。
+- 验证：`npm run verify` 302/302（298 + 4 条真断言）、test-merge 41/41、check-docs/csp/deploy 通过；`ux-round2-20261221/release-light-novel` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。README 当前验收项数已同步为 302。
