@@ -12,7 +12,7 @@ if (start < 0 || end < 0) {
   process.exit(1);
 }
 const source = html.slice(start, end);
-const STATUS = { want: '想读', doing: '在读', done: '读完', drop: '弃读' };
+const STATUS = { want: '想读', doing: '在读', pause: '搁置', done: '读完', drop: '弃读' };
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const mergeRemoteState = new Function(
   'STATUS',
@@ -513,6 +513,16 @@ test('原型链键不当作合法枚举', () => {
   assert(normalizeEntry({ s: 'constructor' }).s === 'done', 'status=constructor 应回退 done');
   assert(normalizeEntry({ s: 'done', fm: '__proto__' }).fm === '', 'fm=__proto__ 应回退空');
   assert(normalizeEntry({ s: 'done', fm: 'toString' }).fm === '', 'fm=toString 应回退空');
+});
+
+test('搁置状态在合并与读回时保留', () => {
+  const map = {};
+  mergeRemoteState(map, {}, {
+    items: [{ id: 1, status: 'pause', addedAt: 100, vol: 2, updatedAt: 100 }],
+  }, totalOf);
+  assert(map['1'].s === 'pause', `状态=${map['1'].s}`);
+  const entry = normalizeEntry({ s: 'pause', t: 100, u: 200, vol: 2 });
+  assert(entry.s === 'pause', `读回状态=${entry.s}`);
 });
 
 test('墓碑合并按 id 取较新时间戳，且能定向删除', () => {

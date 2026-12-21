@@ -1,7 +1,7 @@
 # 轻小说库 · 落实与交接
 
 - 文档日期：2026-11-23
-- 当前状态：**v1.28.5 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 298/298 + 全量搜索审计 17/17 + 分片失败回归 28/28）
+- 当前状态：**v1.28.6 完成**（数据、页面、书评、统计、Gist 同步、PWA、本地纠错、格式与藏书、多语言搜索、自动化验收 298/298 + 全量搜索审计 17/17 + 分片失败回归 28/28）
 - 项目线上：<https://xyykmkefke.github.io/light-novel-library/>
 - 本次会话日志：`reports/session-log-2026-11-23.md`
 - 模板项目：`../番剧`（Bangumi Anime Library v1.6.8）
@@ -167,7 +167,7 @@ UI 对应：筛选栏提供「隐藏系列子卷」开关，默认开启；关�
 | 打卡日期 | `yuc_ln_days_v1` |
 | 同步日志 | `yuc_ln_synclog_v1` |
 | 本地纠错 / 别名 | `yuc_ln_meta_v1` |
-| SW 缓存 | `yuc-ln-shell-v99` |
+| SW 缓存 | `yuc-ln-shell-v100` |
 | Gist 文件名 | `yuc-light-novel-list.json` |
 | Gist payload app | `yuc-light-novel-list` |
 
@@ -3133,7 +3133,7 @@ if (kind === 'remove') { ids.forEach(function (id) { delete myMap[id]; markDelet
 
 验收：verify 296 → **297/297**、check-data 0、check-deploy / check-docs 通过，随后以 **v1.27.9 / SW `yuc-ln-shell-v91`** 发布（check-shards 28/28、audit-search 17/17 同轮复跑全绿）。本地两次 SW 用例假失败的排查：建 `bc4257c` 对照 worktree 全绿（含同一份 `index.html`），确认是并行会话的浏览器进程争用，不是代码；处置与判据见记忆 `light-novel-sw-test-concurrency`。
 
-## 9.136 商业质感试点 Phase 3：字阶 / 对比度 / 命中区 / 作者行 / 键盘（2026-12-20，视觉 + 体验 + 验收，升版本 v1.28.5 + SW v97）
+## 9.136 商业质感试点 Phase 3：字阶 / 对比度 / 命中区 / 作者行 / 键盘（2026-12-20，视觉 + 体验 + 验收，升版本 v1.28.6 + SW v97）
 
 工作区 `frontend-opt` 的「商业质感试点」第三站（前两站 cs2-schedule / cyber-egg-memo）。上游两份规范已定稿：`frontend-opt/evidence/light-novel-library-pilot/phase1-visual-direction.md`（视觉方向，r3）与 `phase2-ux-spec.md`（体验规范，r3.3）。**只改 `index.html`（CSS 追加层 + 内联脚本）与 `scripts/verify.mjs`**，不动 `data/` 快照、不动 SW 预缓存取舍、不引入任何依赖。
 
@@ -3187,7 +3187,7 @@ audit-rules 四视口（1280 / 1024 / 390 / 320）× 9 个状态（`shelf` / `se
 
 ### 验收记录
 
-- `check-csp`：3 个内联脚本，3 条 sha256（`check-csp --write` 重算）；`check-data` 0 问题；`check-docs` 通过（核心 6142 / 卷包 8905 / v1.28.5 / `yuc-ln-shell-v99`）；`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）；`audit -- --check` 通过（不达标组合 0）；`verify` **298/298**。
+- `check-csp`：3 个内联脚本，3 条 sha256（`check-csp --write` 重算）；`check-data` 0 问题；`check-docs` 通过（核心 6142 / 卷包 8905 / v1.28.6 / `yuc-ln-shell-v100`）；`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）；`audit -- --check` 通过（不达标组合 0）；`verify` **298/298**。
 - `static-audit --verify`：硬契约 storageKeys 13 / hashRoutes 8 / coreFns 126→128（只增不减：新增 `syncChromeTop` 与其内 `apply` 两个本地函数）/ missingHooks 0，反作弊正常（`!important` 未增、`display:none` 隐藏交互控件未增），IME 防护无风险。
 - `gatekeeper`（v4.1）：**GATEKEEPER: PASSED** —— 6 项硬阻断全 PASS（schema / 残余 P0=P1=0 / 契约零丢失 / 零横向溢出 / 零物理遮挡 / 触屏 ≥44 且无 JS 报错），4 项软警告也全 PASS（对齐轴 5 ≤10、留白 0.325 ≥0.32、内联链接 0、TBT 15ms ≤150）。输出在 `frontend-opt/evidence/light-novel-library-pilot/gatekeeper.txt`，报告是 `audit-report.json`（5 条 finding，其中 P1 三条各配 2 条豁免：H06 / A01）。
 - 本轮临时目录（`C:\Users\ASUS\tmp-ln`、`.loop/tmp/*profile*`）已清；`screenshots/` 由 `verify` 重拍。

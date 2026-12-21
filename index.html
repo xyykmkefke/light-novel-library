@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-MrOK0Levqdu/ssF2iArEHj8MN3lzxb359vFkLOO1HD4=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-2hAulAy0J7ZVxIvcO54Ahp4fqY6NG2bIKt25+uLIOdg=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#f0e6cf">
-<meta name="version" content="1.28.5">
+<meta name="version" content="1.28.6">
 <style>
 @import url("fonts/noto-serif-sc-400.css");
 
@@ -2511,6 +2511,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       <span class="bulk-count" id="bulkCount">已选 0 本</span>
       <button class="btn" data-bulk="want" type="button">想读</button>
       <button class="btn" data-bulk="doing" type="button">在读</button>
+      <button class="btn" data-bulk="pause" type="button">搁置</button>
       <button class="btn" data-bulk="done" type="button">读完</button>
       <button class="btn" data-bulk="drop" type="button">弃读</button>
       <button class="btn danger" data-bulk="remove" type="button">移出</button>
@@ -2563,7 +2564,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   </div>
   <div class="foot-line">
     <span>数据更新于 <time id="dataUpdated" title="数据快照生成时间">—</time></span>
-    <span class="foot-ver" title="项目版本">v1.28.5</span>
+    <span class="foot-ver" title="项目版本">v1.28.6</span>
   </div>
 </footer>
 
@@ -2594,6 +2595,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       <div class="review" id="detailReview"></div>
     </div>
     <div class="modal-actions">
+      <button class="btn primary" id="detailContinue" type="button" hidden>继续读</button>
       <button class="btn primary" id="detailToggle">加入我的阅读</button>
       <button class="btn" id="detailAddChildren" type="button" hidden></button>
       <button class="btn" id="detailEdit" type="button">本地纠错</button>
@@ -3386,8 +3388,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   var GIST_FILE = 'yuc-light-novel-list.json';
   var DEL_MAX_AGE = 180 * 24 * 60 * 60 * 1000;
   var HIST_MAX = 8;
-  var STATUS = { want: '想读', doing: '在读', done: '读完', drop: '弃读' };
-  var STATUS_ORDER = ['want', 'doing', 'done', 'drop'];
+  var STATUS = { want: '想读', doing: '在读', pause: '搁置', done: '读完', drop: '弃读' };
+  var STATUS_ORDER = ['want', 'doing', 'pause', 'done', 'drop'];
   // 阅读 / 持有格式：纸质、电子、Web、有声；空字符串表示未标记
   var FORMATS = { paper: '纸质', ebook: '电子', web: 'Web', audio: '有声' };
   var FORMAT_ORDER = ['paper', 'ebook', 'web', 'audio'];
@@ -4910,7 +4912,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
 
   // 我的阅读按状态分组统计（只统计当前数据里能展示的条目）
   function renderStatusRow() {
-    var counts = { all: 0, want: 0, doing: 0, done: 0, drop: 0 };
+    var counts = { all: 0, want: 0, doing: 0, pause: 0, done: 0, drop: 0 };
     Object.keys(myMap).forEach(function (id) {
       if (!byId.has(id)) return;
       var e = myMap[id];
@@ -6232,7 +6234,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         '<button class="btn primary" type="button" data-stats="browse">去书架</button></div>';
       return;
     }
-    var counts = { want: 0, doing: 0, done: 0, drop: 0 };
+    var counts = { want: 0, doing: 0, pause: 0, done: 0, drop: 0 };
     var volSum = 0;
     var byYear = {};
     var byMonth = new Array(12).fill(0);
@@ -6973,6 +6975,22 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       '<button type="button" class="dp-done" data-prog="done"' + (vol >= total ? ' disabled' : '') + '>读完全部</button>';
   }
 
+  // 详情底部主动作：在读未读满时「继续读 · 第 N 卷」为主按钮，移出/加入退为次按钮
+  function syncDetailActions(id) {
+    var item = byId.get(id);
+    if (!item) return;
+    var collected = !!myMap[id];
+    var total = Number(item.v) || 0;
+    var vol = collected ? (Number(myMap[id].vol) || 0) : 0;
+    var canContinue = collected && total > 0 && vol < total;
+    var contBtn = $('detailContinue');
+    contBtn.hidden = !canContinue;
+    if (canContinue) contBtn.textContent = '继续读 · 第 ' + (vol + 1) + ' 卷';
+    var btn = $('detailToggle');
+    btn.textContent = collected ? '移出我的阅读' : '加入我的阅读';
+    btn.className = canContinue ? 'btn' : ('btn' + (collected ? ' danger' : ' primary'));
+  }
+
   function renderDetail(id) {
     loadExtra();
     var item = byId.get(id);
@@ -7124,9 +7142,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       progBox.hidden = true;
       progBox.innerHTML = '';
     }
-    var btn = $('detailToggle');
-    btn.textContent = collected ? '移出我的阅读' : '加入我的阅读';
-    btn.className = 'btn' + (collected ? ' danger' : ' primary');
+    syncDetailActions(id);
     var detailLink = $('detailLink');
     if (item.rn) {
       detailLink.href = 'https://ranobedb.org/series/' + item.rid;
@@ -8753,6 +8769,15 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     fallback();
   }
 
+  $('detailContinue').addEventListener('click', function () {
+    if (!modalId) return;
+    var id = modalId;
+    changeVol(id, 1);
+    renderDetail(id);
+    // 读满后「继续读」会隐藏，焦点交回主按钮，键盘用户不丢位置
+    if ($('detailContinue').hidden) $('detailToggle').focus();
+  });
+
   $('detailToggle').addEventListener('click', function () {
     if (!modalId) return;
     var id = modalId;
@@ -8864,6 +8889,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     $('statusOpts').querySelectorAll('[data-status]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.status === entry.s);
     });
+    syncDetailActions(id);
     toast(entry.s === 'done' ? '已读完：' + (item.cn || item.n)
       : '进度：第 ' + vol + ' / ' + total + ' 卷');
   });

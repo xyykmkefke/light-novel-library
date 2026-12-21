@@ -998,6 +998,29 @@ await acquireBrowserLock({ label: 'ln-verify' });
       progAfter.progressText.includes('第 1 / ' + pick.v + ' 卷') &&
       progAfter.metaText.includes('第 1 / ' + pick.v + ' 卷'),
       `${progAfter.progressText.slice(0, 40)} / ${progAfter.metaText.slice(0, 40)}`);
+
+    // 状态感知主按钮：在读未读满时「继续读 · 第 N 卷」为主按钮，移出降为次按钮
+    const cont0 = await cdp.evaluate(`(() => {
+      const c = document.getElementById('detailContinue');
+      const t = document.getElementById('detailToggle');
+      return { hidden: c.hidden, text: c.textContent, cls: c.className,
+        toggleCls: t.className, toggleText: t.textContent };
+    })()`);
+    check('在读未读满时显示继续读主按钮',
+      cont0.hidden === false && cont0.text === '继续读 · 第 2 卷' &&
+      cont0.cls.split(' ').includes('primary') && cont0.toggleCls === 'btn' &&
+      cont0.toggleText === '移出我的阅读', JSON.stringify(cont0));
+    await cdp.evaluate(`(() => { const c = document.getElementById('detailContinue'); c.focus(); c.click(); })()`);
+    await sleep(300);
+    const cont1 = await cdp.evaluate(`(() => {
+      const e = JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}')[${JSON.stringify(pick.id)}];
+      const c = document.getElementById('detailContinue');
+      return { vol: e && e.vol, hidden: c.hidden, text: c.textContent,
+        focus: document.activeElement ? document.activeElement.id : '' };
+    })()`);
+    check('继续读按钮推进一卷并刷新标签',
+      cont1.vol === 2 && cont1.hidden === false && cont1.text === '继续读 · 第 3 卷' &&
+      cont1.focus === 'detailContinue', JSON.stringify(cont1));
     await cdp.evaluate(`(() => { location.hash = ''; })()`);
     await sleep(250);
 
@@ -1017,6 +1040,38 @@ await acquireBrowserLock({ label: 'ln-verify' });
     const afterVol = await cdp.evaluate(`(() => JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}'))()`);
     check('进度输入写入 vol', volInput && Number(afterVol[pick.id]?.vol) === 2, `vol=${afterVol[pick.id]?.vol}`);
     check('进度未满不标记读完', afterVol[pick.id]?.s !== 'done');
+
+    // ---- 第五状态「搁置」：详情状态行 / 卡片菜单 / 批量栏 / 筛选计数 / 继续阅读排除 ----
+    const pauseProbe = await cdp.evaluate(`(async () => {
+      const wake = (ms) => new Promise((r) => setTimeout(r, ms));
+      const out = {};
+      location.hash = 'd=' + ${JSON.stringify(pick.id)};
+      await wake(350);
+      out.optLabels = [...document.querySelectorAll('#statusOpts [data-status]')].map((b) => b.dataset.status + ':' + b.textContent);
+      const pauseBtn = document.querySelector('#statusOpts [data-status="pause"]');
+      if (!pauseBtn) return out;
+      pauseBtn.click();
+      await wake(400);
+      const mine = JSON.parse(localStorage.getItem('yuc_ln_mine_v1') || '{}');
+      out.status = mine[${JSON.stringify(pick.id)}]?.s;
+      out.toast = (document.getElementById('toast').textContent || '').trim();
+      out.pill = document.querySelector('#statusRow [data-status="pause"]')?.textContent || '';
+      out.bulkBtn = !!document.querySelector('#bulkBar [data-bulk="pause"]');
+      out.continueIds = (window.__lnContinueList(window.LN_DATA, mine, 99) || []).map((o) => String(o.x.i));
+      location.hash = 'd=' + ${JSON.stringify(pick.id)};
+      await wake(350);
+      out.activePause = !!document.querySelector('#statusOpts [data-status="pause"].active');
+      return out;
+    })()`);
+    check('详情状态行提供第五状态搁置',
+      pauseProbe.optLabels?.join('/') === 'want:想读/doing:在读/pause:搁置/done:读完/drop:弃读' &&
+      pauseProbe.status === 'pause' &&
+      /已标记为「搁置」/.test(pauseProbe.toast || ''),
+      JSON.stringify(pauseProbe));
+    check('搁置进入状态计数、批量栏、卡片菜单但不进继续阅读',
+      /搁置\s*1/.test(pauseProbe.pill || '') && pauseProbe.bulkBtn === true &&
+      !pauseProbe.continueIds.includes(pick.id) && pauseProbe.activePause === true,
+      JSON.stringify(pauseProbe));
 
     // 读完状态自动填日期与卷数
     await cdp.evaluate(`(() => { location.hash = 'd=' + ${JSON.stringify(pick.id)}; })()`);
@@ -4736,6 +4791,7 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     check('长按菜单能加入、切换状态并移出',
       longPressMenu.hasCard === true && longPressMenu.opened === true &&
       /加入 · 想读/.test(longPressMenu.wantLabel || '') &&
+      /搁置/.test(longPressMenu.opts || '') &&
       longPressMenu.addedStatus === 'want' && longPressMenu.closedAfterAdd === true &&
       longPressMenu.activeStatus === 'want' && longPressMenu.removeShown === true &&
       longPressMenu.afterDrop === 'drop' &&
