@@ -4,7 +4,8 @@
 
 import http from 'node:http';
 import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { launchBrowser, listenWithFallback, pickFreePort, profileDir as profileDirSafe, killBrowserTree } from './lib/browser.mjs';
 import { acquireBrowserLock } from './lib/browser-lock.mjs';
@@ -21,6 +22,40 @@ const BASE_CDP_PORT = Number(process.env.LN_VERIFY_CDP_PORT) || 9337;
 let PORT = BASE_PORT;
 let CDP_PORT = BASE_CDP_PORT;
 const KEEP = process.argv.includes('--keep');
+
+// 数值型环境变量（用于 VERIFY_TIMEOUT_MS 等），非法/空值回退默认，并夹在 [min,max]。
+function envNumber(name, fallback, { min = -Infinity, max = Infinity } = {}) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+// 强删目录（幂等、尽力而为）：优先 fs.rmSync；若被「删除重定向到回收站」等包装层
+// 拖到超时，或 Windows 上仍有句柄占用报 EBUSY，再用系统原生递归删除兜底。
+function removeDirSync(dir) {
+  if (!dir) return true;
+  try { rmSync(dir, { recursive: true, force: true }); return true; } catch {}
+  try {
+    if (process.platform === 'win32') {
+      spawnSync('cmd', ['/c', 'rmdir', '/s', '/q', dir], { stdio: 'ignore' });
+    } else {
+      spawnSync('rm', ['-rf', dir], { stdio: 'ignore' });
+    }
+  } catch {}
+  return !existsSync(dir);
+}
+
+// 异步带重试版本：强杀浏览器后 Windows 句柄可能瞬间未释放，rmdir 会失败；
+// 目录名带 pid+时间戳，仅本轮所有，逐次重试直到消失。
+async function removeDirWithRetry(dir, tries = 5) {
+  for (let i = 0; i < tries; i += 1) {
+    if (removeDirSync(dir)) return true;
+    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  return removeDirSync(dir);
+}
 const SHOT_DIR = path.join(ROOT, 'screenshots');
 
 // 浏览器候选：优先级 CHROME_PATH 环境变量 > Windows Edge/Chrome > Linux Chrome/Chromium
@@ -158,6 +193,10 @@ function check(name, ok, detail) {
 // 浏览器进程树的清理逻辑已收进 scripts/lib/browser.mjs（killBrowserTree）：
 // 扫描/测量脚本的 Ctrl-C 信号路径也要用它，留在各处又会漂移。
 
+// 看门狗在模块作用域，拿不到 main 里的局部变量；由 main 注册清理动作，
+// 超时（强制 process.exit）时也能杀掉浏览器树、关掉 server、删临时 profile/下载目录。
+let emergencyCleanup = null;
+
 async function main() {
   const browser = findBrowser();
   // profile 每次运行都用独立目录（pid + 时间戳）。
@@ -175,6 +214,17 @@ async function main() {
   let ws = null;
   // 下载目录在 try 之外声明：finally 里要清理它（声明在 try 内会取不到）。
   const DL_DIR = path.join(ROOT, '.loop', 'tmp', 'verify-dl');
+
+  // 看门狗超时兜底：同步尽量把持有的资源收掉再强制退出（幂等）。
+  emergencyCleanup = () => {
+    try { ws?.close(); } catch {}
+    try { killBrowserTree(child, profileDir); } catch {}
+    try { server.close(); } catch {}
+    if (!KEEP) {
+      removeDirSync(DL_DIR);
+      removeDirSync(profileDir);
+    }
+  };
 
   try {
     // 启动参数（含 --disable-extensions 与 Linux 容器参数）在 scripts/lib/browser.mjs，
@@ -5451,22 +5501,16 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
     await new Promise((resolve) => server.close(resolve));
     // 导出断言真下载产生的文件只留在项目内，跑完即清（KEEP 时保留便于排查）。
     if (!KEEP) {
-      try {
-        await rm(DL_DIR, { recursive: true, force: true });
-      } catch (err) {
-        console.log(`提示：下载目录清理失败（可忽略）: ${err && err.code ? err.code : err}`);
-      }
+      removeDirSync(DL_DIR);
     }
     if (!KEEP) {
-      // kill 返回时句柄可能未释放，立刻 rm 会 EBUSY；等一小会儿再清。
-      // 早先这里没有等待，rm 的失败被 .catch() 静默吞掉——不报错，但 profile 永远留在临时目录里。
-      await new Promise((r) => setTimeout(r, 600));
-      try {
-        await rm(profileDir, { recursive: true, force: true });
-      } catch (err) {
-        console.log(`提示：profile 清理失败（可忽略）: ${err && err.code ? err.code : err}`);
-      }
+      // kill 返回时句柄可能未释放，立刻 rm 会 EBUSY；等一小会儿并带重试清。
+      await new Promise((r) => setTimeout(r, 400));
+      killBrowserTree(child, profileDir); // 幂等：再确认一次浏览器树已死
+      const ok = await removeDirWithRetry(profileDir);
+      if (!ok) console.log(`提示：profile 清理失败（可忽略）: ${profileDir}`);
     }
+    emergencyCleanup = null;
   }
 
   const failed = results.filter((r) => !r.ok);
@@ -5486,11 +5530,27 @@ check('复制视图链接不带主题参数（t= 已随主题系统删除）',
   //
   // 原因大概是 finally 里的 close 之后仍有 WebSocket / 定时器拽着事件循环；
   // child.kill() 与 server.close() 都只保证「发信号」「停止接受新连接」，不保证句柄释放。
-  // 这里显式 exit，避免进程悬挂。用 exitCode 而非 exit(0)，跑测试时失败仍能被感知。
-  process.exit(process.exitCode || 0);
+  // 下面 main().finally 里显式 exit，避免进程悬挂。用 exitCode 而非 exit(0)，失败仍能被感知。
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+// 整体看门狗：避免 CI/本地静默挂死直到外部超时（默认 8 分钟，可用 VERIFY_TIMEOUT_MS 调整）。
+// 触发时打印明确原因，先跑 emergencyCleanup 收掉浏览器树/server/profile/download，再强制 exit(1)。
+const WATCHDOG_MS = envNumber('VERIFY_TIMEOUT_MS', 8 * 60 * 1000, { min: 60000, max: 6 * 3600000 });
+const watchdog = setTimeout(() => {
+  console.error(`验收看门狗触发：超过 ${WATCHDOG_MS / 60000} 分钟未结束`);
+  console.error(`已完成 ${results.length} 项，最后一项：${results[results.length - 1]?.name || '无'}`);
+  if (emergencyCleanup) { try { emergencyCleanup(); } catch {} }
+  process.exit(1);
+}, WATCHDOG_MS);
+watchdog.unref?.();
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    // 正常/失败路径都要清除看门狗，别误杀正常退出。
+    clearTimeout(watchdog);
+    setImmediate(() => process.exit(process.exitCode || 0));
+  });
