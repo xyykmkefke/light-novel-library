@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-2hAulAy0J7ZVxIvcO54Ahp4fqY6NG2bIKt25+uLIOdg=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-MB3Ate3y7pte0oBq5VbvPcdGvB5PiWs+6Z+WbPuVrZg=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -477,6 +477,20 @@ main.wrap { padding-top: 28px; }
   background: var(--paper-2);
 }
 .offlinebar[hidden], .notice[hidden] { display: none !important; }
+
+/* 数据加载三态提示条：加载中 / 失败 / 超时。失败与超时不覆盖已载入数据，只在顶部一条提示 + 重试。 */
+.datastatus {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  line-height: 1.5;
+}
+.datastatus[data-kind="loading"] { border-left-color: var(--rule-field); }
+.datastatus[data-kind="slow"] { border-left-color: var(--ink-2); }
+.datastatus[data-kind="error"] { border-left-color: var(--vermilion); }
+.datastatus > span { flex: 1 1 auto; }
+.datastatus .btn { min-height: 44px; min-width: 44px; flex: 0 0 auto; }
 
 /* ---- 筛选区：年份条 + 一行主筛选，次要条件收进「更多筛选」 ---- */
 .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
@@ -2316,6 +2330,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease),
     box-shadow var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
+/* 动作行降噪（R4-E）：只改视觉权重，不动尺寸/内边距，卡高与首卡位置零变化。 */
+/* 「＋加入」：默认仅一层浅描边（--rule-field 守住 3:1），hover / 卡片聚焦 / 自身焦点才落朱红实心。 */
 .ctool[data-act="toggle"] {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--rule-field);
@@ -2324,21 +2340,34 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
 }
 @media (hover: hover) {
   .ctool[data-act="toggle"]:hover {
-    background: var(--paper-2);
+    background: transparent;
     box-shadow: inset 0 0 0 1px var(--vermilion);
     color: var(--vermilion-ink);
   }
 }
 .card:hover .ctool[data-act="toggle"],
-.card:focus-within .ctool[data-act="toggle"] {
+.card:focus-within .ctool[data-act="toggle"],
+.ctool[data-act="toggle"]:focus-visible {
   background: var(--vermilion-ink);
   box-shadow: inset 0 0 0 1px var(--vermilion-ink);
   color: var(--paper);
 }
-.ctool.icon { opacity: .65; }
+/* 「卷」：纯文字，去边框与底色，驳回成与 meta 同档的次要墨色。 */
+.ctool[data-act="vols"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .ctool[data-act="vols"]:hover { background: transparent; color: var(--ink); }
+}
+.ctool[data-act="vols"]:focus-visible { color: var(--ink); }
+/* 「⋯」等图标：降到 --ink-2；hover / 卡片聚焦 / 自身焦点才提亮到 --ink。 */
+.ctool.icon { color: var(--ink-2); opacity: .7; }
 .card:hover .ctool.icon,
 .card:focus-within .ctool.icon,
-.ctool.icon:focus-visible { opacity: 1; }
+.ctool.icon:focus-visible { opacity: 1; color: var(--ink); }
 </style>
 </head>
 <body>
@@ -2454,6 +2483,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   <div class="notice" id="storageWarn" hidden>
     当前浏览器禁用了本地存储，加入的书目只在本次打开期间有效。请切到「书签」用「导出备份」保存结果。
   </div>
+
+  <div class="notice datastatus" id="dataStatus" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
   <section class="page" id="page-shelf" hidden aria-label="书架 · 全库">
     <h2 class="page-title">书架 · 全库</h2>
@@ -3229,12 +3260,17 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     restAttempts += 1;
     var attempt = restAttempts;
     restFailed = false;
+    // 每次真正发起请求时复位超时并重启看门狗：脚本若既不 onload 也不 onerror（连接卡死），
+    // 15–20s 后由看门狗把「仍在补齐」升级为「网络较慢，可重试」，避免用户对着旧文案干等。
+    restTimedOut = false;
+    armRestWatchdog();
     restLoading = new Promise(function (resolve) {
       var script = document.createElement('script');
       // 首次与首次重试都走原地址，让 Service Worker 有机会用缓存兜底（离线也能恢复）；
       // 第三次起才带时间戳，绕过可能被缓存的坏响应
       script.src = 'data/light-novels-rest.js' + (attempt > 2 ? '?v=' + Date.now() : '');
       script.onload = function () {
+        clearRestWatchdog();
         var list = window.LN_REST || [];
         var chMap = window.LN_CH || {};
         var added = 0;
@@ -3265,6 +3301,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       };
       script.onerror = function () {
         // 失败要留痕：让搜索空结果能说「加载失败」而不是「没有这本书」
+        clearRestWatchdog();
         restFailed = true;
         restLoading = null;
         window.__lnRestFailed = true;
@@ -3288,6 +3325,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       pendingDetail = null;
       openDetail(id);
     }
+    // 全库到位后归还未被用户主动点走的焦点（防首屏落焦在年份 pill 上）
+    reclaimInitialFocus();
   });
   // 全库加载失败：立刻把「正在加载」换成可重试的提示，不让用户对着旧文案等下去
   document.addEventListener('ln-rest-failed', function () {
@@ -10374,7 +10413,135 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   });
   syncToTop();
 
+  // ---- 数据加载三态（加载中 / 失败 / 超时）+ 重试 ----
+  // restTimedOut：脚本既不 onload 也不 onerror（连接卡死）时的软超时标记。
+  // dataStatusWatchdog：超时看门狗句柄，rest 一成功/失败就清掉，避免误报。
+  var restTimedOut = false;
+  var dataStatusWatchdog = null;
+  function armRestWatchdog() {
+    if (dataStatusWatchdog) return;
+    if (restLoaded || restFailed) return;
+    dataStatusWatchdog = setTimeout(function () {
+      dataStatusWatchdog = null;
+      if (!restLoaded && !restFailed) {
+        restTimedOut = true;
+        updateDataStatus();
+        updateDataHint();
+      }
+    }, 18000);
+  }
+  function clearRestWatchdog() {
+    if (dataStatusWatchdog) { clearTimeout(dataStatusWatchdog); dataStatusWatchdog = null; }
+  }
+
+  // 顶部提示条：三态各自一句说明；失败/超时都带 44px「重试」，绝不遮挡或清空已载入列表。
+  function updateDataStatus() {
+    var bar = $('dataStatus');
+    if (!bar) return;
+    // 全库就绪：撤掉提示条，恢复首屏几何（首卡 y 回到 216）
+    if (restLoaded) {
+      if (!bar.hidden) { bar.hidden = true; bar.innerHTML = ''; bar.removeAttribute('data-kind'); }
+      return;
+    }
+    var n = DATA.length;
+    // lite 基础包未到（DATA 为空）：明确失败 + 重试，而不是「已载入 0 本」
+    if (!n) {
+      bar.hidden = false;
+      bar.setAttribute('data-kind', 'error');
+      bar.innerHTML = '<span>书目数据加载失败，请检查网络后重试。</span>' +
+        '<button class="btn" type="button" id="dataStatusRetry" data-retry="lite">重试</button>';
+      return;
+    }
+    bar.hidden = false;
+    if (restFailed) {
+      bar.setAttribute('data-kind', 'error');
+      bar.innerHTML = '<span>全库数据加载失败，已载入 ' + n + ' 本仍可浏览。</span>' +
+        '<button class="btn" type="button" id="dataStatusRetry" data-retry="rest">重试</button>';
+    } else if (restTimedOut) {
+      bar.setAttribute('data-kind', 'slow');
+      bar.innerHTML = '<span>网络较慢，全库仍在加载中（已载入 ' + n + ' 本）。</span>' +
+        '<button class="btn" type="button" id="dataStatusRetry" data-retry="rest">重试</button>';
+    } else {
+      bar.setAttribute('data-kind', 'loading');
+      bar.innerHTML = '<span>正在补齐书目 · 已载入 ' + n + ' 本…</span>';
+    }
+  }
+
+  // lite 基础包失败后的重试：动态重拉并 adoptData，让 DATA 重新就位后各就绪监听自然接管。
+  var liteLoading = null;
+  function loadLite() {
+    if (window.LN_DATA && window.LN_DATA.length) return Promise.resolve();
+    if (liteLoading) return liteLoading;
+    liteLoading = new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = 'data/light-novels-lite.js?v=' + Date.now();
+      s.onload = function () {
+        (window.LN_DATA || []).forEach(function (x) {
+          if (x.img && !/^https?:/.test(x.img)) x.img = 'https://bgmimg.anibt.net/r/400/' + x.img;
+        });
+        adoptData();
+        applyAllIdx();
+        liteLoading = null;
+        document.dispatchEvent(new CustomEvent('ln-lite-ready'));
+        resolve();
+      };
+      s.onerror = function () { liteLoading = null; resolve(); };
+      document.head.appendChild(s);
+    });
+    return liteLoading;
+  }
+  document.addEventListener('ln-lite-ready', function () {
+    fillFilterOptions();
+    renderYears();
+    updateDataHint();
+    render();
+    reclaimInitialFocus();
+  });
+  // 顶部提示条的「重试」：lite 走 loadLite，rest 走 loadRest(true)；按钮置灰防连点，结果用 toast 说清。
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('#dataStatusRetry');
+    if (!btn || btn.disabled) return;
+    var which = btn.getAttribute('data-retry');
+    btn.disabled = true;
+    if (which === 'lite') {
+      toast('正在重新加载书目…');
+      loadLite().then(function () {
+        updateDataHint();
+        updateDataStatus();
+        if (DATA.length) toast('书目已加载');
+        else toast('仍然加载失败，请检查网络后重试');
+      });
+    } else {
+      restTimedOut = false;
+      loadRest(true).then(function () {
+        updateDataHint();
+        updateDataStatus();
+        render();
+        toast(restLoaded ? '全库数据已加载' : '仍然加载失败，请检查网络后重试');
+      });
+    }
+  });
+
+  // ---- 首屏焦点归还：加载完成后若焦点非用户主动地落在年份 pill / 卡片上，退回 body ----
+  // 用户一旦有真实键盘/指针交互就不再干预（K-4d 的 restoreFocus、roving 仍照常工作）。
+  var userInteracted = false;
+  (function watchUserIntent() {
+    function mark() { userInteracted = true; }
+    ['keydown', 'pointerdown', 'mousedown', 'touchstart', 'wheel'].forEach(function (t) {
+      window.addEventListener(t, mark, { capture: true, passive: true });
+    });
+  })();
+  function reclaimInitialFocus() {
+    if (userInteracted || modalId) return;
+    var ae = document.activeElement;
+    if (!ae || ae === document.body || ae === document.documentElement) return;
+    var inScope = ae.closest && ae.closest('#years .pill, .card');
+    if (!inScope) return;
+    try { ae.blur(); } catch (err) { /* 无焦点可失焦 */ }
+  }
+
   function updateDataHint() {
+    updateDataStatus();
     var el = $('dataHint');
     if (!el) return;
     // 扩展书目失败提示与「全库就绪」与否无关：两个包各自独立，首屏阶段用户也可能先打开扩展书目开关。
@@ -10536,6 +10703,14 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   if (initialDetail && byId.has(initialDetail)) openDetail(initialDetail);
   updateDataHint();
   renderDataUpdated();
+  // 首屏加载完成后的一小段时间内，若焦点非用户主动地落在年份 pill / 卡片上，退回 body。
+  // 双 rAF 覆盖首次布局，window load 兜底慢图；只在未交互时生效（见 reclaimInitialFocus）。
+  window.requestAnimationFrame(function () {
+    window.requestAnimationFrame(function () {
+      window.setTimeout(reclaimInitialFocus, 300);
+    });
+  });
+  window.addEventListener('load', function () { window.setTimeout(reclaimInitialFocus, 350); });
   if (!canStore) {
     $('storageWarn').hidden = false;
   }

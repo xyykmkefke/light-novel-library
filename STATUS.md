@@ -47,3 +47,15 @@
 - v1.28.5：年份尺（14px 数字 + 10 年刻线 + 朱红 active 药丸）、作者 600 / meta 12px 表格数字、操作按钮去填充（hover/focus 抬朱）、页脚行/列 gap 8px；几何盒不变。
 - v1.28.6：详情 `#detailContinue`「继续读 · 第 N 卷」主动作（读满隐藏并归焦，避开既有 `#detailNext`）；新增第五状态「搁置」，贯通状态行 / 菜单 / 批量 / 分组 / 筛选。
 - 验证：`npm run verify` 302/302（298 + 4 条真断言）、test-merge 41/41、check-docs/csp/deploy 通过；`ux-round2-20261221/release-light-novel` gatekeeper PASSED（APCA 0 / 遮挡 0 / 拥挤 0）。README 当前验收项数已同步为 302。
+
+### 2026-12-21 R4-E 收口（v1.28.6，未升版）
+
+三处 UX 收敛，只动视觉层与加载态交互，不动数据层 / URL 契约 / localStorage key / 功能入口：
+
+- **加载三态（加载中 / 失败 / 超时）+ 重试**：新增顶部提示条 `#dataStatus`（`role=status` `aria-live=polite`）。加载中「正在补齐书目 · 已载入 N 本…」；失败「全库数据加载失败，已载入 N 本仍可浏览。」+「重试」；脚本既不 onload 也不 onerror 时由 18s 看门狗升级为「网络较慢，全库仍在加载中（已载入 N 本）。」+「重试」。lite 基础包失败时提示「书目数据加载失败…」并带 `loadLite()` 重试。**失败/超时绝不覆盖已载入数据，只在顶部一条提示，列表照常可用**；横幅仅在 `restLoaded` 后收起。重试按钮 44px 命中（`.datastatus .btn { min-height/width:44px }`），rest 走原 `loadRest(true)`，lite 走动态重拉 + `adoptData()`。
+- **首屏焦点归还**：新增 `reclaimInitialFocus()`。加载完成后若 `document.activeElement` 非用户主动地落在 `.years .pill` / `.card` 上，退回 `body`；一旦检测到真实键盘/指针交互（`keydown/pointerdown/mousedown/touchstart/wheel`）即整体停用，不动 K-4d 的 `restoreFocus`、不动 roving tabindex（当前项 `tabindex=0` 仍在，但不自动 `focus()`）。自检：手动聚焦年份 pill → 派发 `ln-rest-ready` → `activeElement` 由 pill 变为 `BODY`。
+- **卡片动作行降噪**：`.ctool` 只改视觉权重、不动尺寸/内边距——「卷」降为纯文字（去边框底色、`--ink-2`）；「＋加入」默认仅 `--rule-field` 浅描边（守 3:1），hover / 卡片聚焦 / 自身焦点才落朱红实心；「⋯」降到 `--ink-2`（opacity .7），hover/focus 提亮到 `--ink`。**卡高 390=397 / 320=347、首卡 y=216/216 逐像素未变**。
+
+验证：`check-csp` 3 内联脚本 / 3 条 sha256 通过（改动后 `--write` 重算）；`check-docs`、`check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **302/302**（含「全库失败区分并给重试」「点击重试恢复检索」「加载中不误报」「无 JS 异常」「详情翻页焦点」等全 PASS）。
+
+截图：`frontend-opt/evidence/audit-round3-20261221/r4e/`（`desktop-1440.png` / `mobile-390.png` / `offline-fail.png`（rest 503，列表保留 240 张）/ `loading-slow.png`（rest 延迟 40s，18s 看门狗触发慢网态））。
