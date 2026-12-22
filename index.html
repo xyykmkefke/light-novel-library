@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-IFLsmuG64Zs/riE5SvFGZl2zqQOqkkpeIHRXfBpOCss=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-QeDWYmEgu3UhM7kz0Qu/pSfpl4CnjQUmP5dhvcDA9JM=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -9989,15 +9989,25 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   // #import-new-start
   function importedEntryFrom(entry, status, vol, finished, index, nowTs) {
     var now = Number(nowTs) || Date.now();
+    // v5.3：导入时间戳一律夹上界（now + 1 天，与 bangumi 同口径）。
+    // 以前只做 Number()||now，备份里被手改成 2036 年的 updatedAt 会原样落盘，
+    // 而跨标签/跨设备合并按「时间戳大者胜」——永久偏大的 u 会让这一条永远"最新"，
+    // 把别处真实的修改永久压掉。
+    var cap = now + 864e5;
     var hasReview = !!(entry && (entry.review || entry.note || entry.rating));
-    var rvU = Math.max(0, Math.round(Number(entry && (entry.reviewUpdatedAt || entry.updatedAt)) || 0));
+    // 无书评时不要把 updatedAt 当成书评时间：那会把「没写过书评」变成「刚评过」，
+    // 导出再导入一轮 rvU 就从 0 变成导入时刻，看起来像用户真写过评价。
+    var rvUraw = hasReview
+      ? Number(entry && (entry.reviewUpdatedAt || entry.updatedAt))
+      : Number(entry && entry.reviewUpdatedAt);
+    var rvU = Math.max(0, Math.min(cap, Math.round(rvUraw || 0)));
     if (!rvU && hasReview) rvU = now;
     return {
       s: status,
-      t: Number(entry && (entry.addedAt || entry.updatedAt)) || (now + index),
+      t: Math.min(cap, Number(entry && (entry.addedAt || entry.updatedAt)) || (now + index)),
       vol: vol,
-      u: Number(entry && (entry.updatedAt || entry.addedAt)) || now,
-      f: finished || (status === 'done' ? now : 0),
+      u: Math.min(cap, Number(entry && (entry.updatedAt || entry.addedAt)) || now),
+      f: Math.min(cap, finished || (status === 'done' ? now : 0)),
       r: Math.max(0, Math.min(10, Math.round(Number(entry && entry.rating) || 0))),
       rv: String((entry && entry.review) || '').slice(0, 140),
       nt: String((entry && entry.note) || '').slice(0, 1000),
@@ -10005,7 +10015,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       fm: entry && hasOwn(FORMATS, entry.format) ? entry.format : '',
       ow: entry && entry.owned ? 1 : 0,
       sp: entry && entry.spoiler ? 1 : 0,
-      mu: Math.max(0, Math.round(Number(entry && entry.formatUpdatedAt) || 0))
+      mu: Math.max(0, Math.min(cap, Math.round(Number(entry && entry.formatUpdatedAt) || 0)))
     };
   }
   // #import-new-end
