@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-aoZ790ByVVVGrcvqLrfohmNuSPjNQyl3Wc+qeVHuBkw=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-dH8zCsRMaarFguupFsg/4rk9AOPuZ6zPYFO3U/Yjrz8=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -2795,6 +2795,12 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       <div class="cache-info">
         <span class="cache-text" id="offlineInfo" title="应用壳与全库数据已缓存，离线可打开；封面缓存上限由 Service Worker 管理">统计中…</span>
         <button class="btn" id="clearImgCache" type="button">清理封面</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span>持久存储</span>
+      <div class="cache-info">
+        <span class="cache-text" id="persistStatus" role="status">存储：检查中…</span>
       </div>
     </div>
     <p class="hint">设置只保存在本机，不参与云同步。</p>
@@ -9375,6 +9381,29 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     return (n / 1024 / 1024).toFixed(1) + ' MB';
   }
 
+  // 持久存储申请：localStorage 在磁盘紧张时可能被浏览器整体淘汰，用户会以为阅读记录没了。
+  // 申请 navigator.storage.persist() 让浏览器承诺不主动清理；放 idle、失败静默、不弹窗，
+  // 只在设置里更新一行只读状态（不写 localStorage，避免污染 yuc_ln_ 键空间与前缀校验）。
+  function markPersist(state) {
+    var el = $('persistStatus');
+    if (!el) return;
+    var msg;
+    if (state === 'granted') msg = '存储：已申请持久化（已授予）';
+    else if (state === 'denied') msg = '存储：已申请持久化（浏览器暂未授予，清理浏览器数据时可能被清空）';
+    else if (state === 'unsupported') msg = '存储：当前浏览器不支持持久化，建议定期导出备份';
+    else msg = '存储：检查中…';
+    el.textContent = msg;
+  }
+  function requestPersistStorage() {
+    if (!navigator.storage || !navigator.storage.persist) { markPersist('unsupported'); return; }
+    navigator.storage.persisted().then(function (already) {
+      if (already) { markPersist('granted'); return; }
+      navigator.storage.persist().then(function (ok) {
+        markPersist(ok ? 'granted' : 'denied');
+      }).catch(function () { markPersist('denied'); });
+    }).catch(function () { markPersist('denied'); });
+  }
+
   function refreshOfflineInfo() {
     var el = $('offlineInfo');
     if (!el) return;
@@ -9771,7 +9800,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     download('我的轻小说-' + stamp() + '.json', JSON.stringify(payload, null, 2), 'application/json');
     markBackup();
     var metaCount = Object.keys(metaMap).length;
-    toast('已导出 ' + ids.length + ' 本' + (metaCount ? ' + ' + metaCount + ' 条本地纠错' : ''));
+    toast('已导出 ' + ids.length + ' 本' + (metaCount ? ' + ' + metaCount + ' 条本地纠错' : '') +
+      '· 换设备时用「导入备份」可完整恢复');
   });
 
   // 字段包（作者/出版社/书系）没到位就等它，但**绝不「点自己」**。
@@ -11015,6 +11045,11 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   if (!canStore) {
     $('storageWarn').hidden = false;
   }
+  // 持久存储申请放在首屏空闲期，不阻塞渲染；失败静默，结果只在设置里体现。
+  (function bootPersist() {
+    if (window.requestIdleCallback) window.requestIdleCallback(requestPersistStorage, { timeout: 2000 });
+    else setTimeout(requestPersistStorage, 400);
+  })();
   // 已配置云同步时，启动后自动与 Gist 合并一次
   syncCfg = loadSyncCfg();
   if (syncCfg.token && syncCfg.gistId) {
