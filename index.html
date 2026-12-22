@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-eECt8VgMZl5HmOyLUYNwez3RB0FKwD3iqoe/pLH6RUs=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-aoZ790ByVVVGrcvqLrfohmNuSPjNQyl3Wc+qeVHuBkw=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -566,6 +566,7 @@ main.wrap { padding-top: 28px; }
 .row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row2 select { min-height: 36px; }
 .hint { color: var(--ink-2); font-size: var(--t-xs); }
+.fuzzy-hint { margin: -2px 0 10px; }
 .spacer { flex: 1; }
 .linkbtn { color: var(--indigo); text-decoration: underline; padding: 0 2px; }
 /* 次要筛选（类型 / 书系 / 范围开关 / 复制视图）默认收起，主筛选保持一行 */
@@ -1626,6 +1627,14 @@ body.sheet-open { overflow: hidden; }
 .spoiler-toggle[aria-expanded="true"] { color: var(--vermilion-ink); border-style: solid; }
 .spoiler-body { margin-top: 6px; }
 .spoiler-body[hidden] { display: none; }
+/* 展开后的剧透正文：加一道极轻的左侧朱红标记 + 极浅底色，提醒读者正文来源，
+   避免与普通评论 excerpt 混淆。只在 .is-spoiler 内、且展开（非 hidden）时生效。 */
+.review-item.is-spoiler .spoiler-body:not([hidden]) {
+  border-left: 2px solid var(--vermilion);
+  padding-left: 10px;
+  background: color-mix(in srgb, var(--vermilion) 6%, transparent);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+}
 @media (pointer: coarse), (max-width: 768px) {
   .spoiler-toggle { min-height: 44px; padding: 8px 12px; }
 }
@@ -2464,7 +2473,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           <circle cx="11" cy="11" r="7"></circle>
           <path d="m20 20-3.5-3.5"></path>
         </svg>
-        <input id="search" type="search" placeholder="搜索书名 / 作者" title="支持 作者: 出版社: 评: 年: 分: 题材: 语法；单字拼音亦可搜" autocomplete="off" aria-label="搜索书名 / 作者" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="searchHist">
+        <input id="search" type="search" placeholder="搜索书名 / 作者 / 拼音" title="支持 作者: 出版社: 评: 年: 分: 题材: 语法；拼音可全拼（langyuxiangxinliao）或首字母（lyxxl）" autocomplete="off" aria-label="搜索书名 / 作者 / 拼音" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="searchHist">
         <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索" title="清空搜索（Esc）">×</button>
         <div class="searchhist" id="searchHist" hidden></div>
         <div class="search-syntax" id="searchSyntax" hidden></div>
@@ -2661,6 +2670,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   <div class="resultbar" id="resultbar">
     <b id="resultCount">0</b><span id="resultLabel"></span>
   </div>
+  <div class="hint fuzzy-hint" id="fuzzyHint" hidden></div>
   <div class="grid" id="grid" tabindex="-1" aria-busy="true">
     <div class="grid-loading" role="status" aria-live="polite">正在取书…</div>
   </div>
@@ -5146,6 +5156,17 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       .filter(function (t) { return t; });
   }
 
+  // 子序列判定：查询的每个字符是否按顺序出现在目标串里（允许跳字）。
+  // 用于拼音「拼错一点就静默空」的兜底：langyuxiangliao ⊂ langyuxiangxinliao。
+  function isSubsequence(q, s) {
+    if (!q || !s) return false;
+    var i = 0;
+    for (var j = 0; j < s.length && i < q.length; j += 1) {
+      if (s.charAt(j) === q.charAt(i)) i += 1;
+    }
+    return i === q.length;
+  }
+
   // 搜索相关度：0 完全一致 > 1 前缀 > 2 包含，越靠前越优先
   function searchRank(x, q) {
     // q 已在调用侧归一化；索引字段同样走 normalize，保证「全角/繁体/大小写」两侧一致
@@ -5186,6 +5207,16 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       });
       if (/^[a-z0-9]+$/.test(head) &&
         (px.indexOf(head) >= 0 || pyFull.indexOf(head) >= 0)) best = Math.min(best, 2);
+    }
+    // 最后一档：子序列模糊（仅当上面所有档位全 miss 时才可能轮到）。
+    // 基础分记 3（最差档），再按「多打了几个字母」的差距微调，越接近越靠前，
+    // 让拼错一点的近似结果排得更有条理。只在过滤阶段确实靠模糊命中的条目上出现。
+    if (best === 3 && /^[a-z]{4,}$/.test(q)) {
+      var rpyFull = String(x.rpyFull || '');
+      var gap = Infinity;
+      if (pyFull && isSubsequence(q, pyFull)) gap = pyFull.length - q.length;
+      if (rpyFull && isSubsequence(q, rpyFull)) gap = Math.min(gap, rpyFull.length - q.length);
+      if (gap !== Infinity) best = 3 + Math.min(gap, 90) / 100;
     }
     return best;
   }
@@ -5312,7 +5343,29 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     return normalize(parseSearchFields(searchTokens(normalize(state.q))).rest.join(' '));
   }
 
+  // 拼音子序列模糊兜底的元信息：仅在「常规/宽松档全 miss、靠模糊命中」时非空，
+  // 供 render() 决定是否显示「近似结果」提示。每次 filteredList 开头重置，避免串味。
+  var fuzzyMeta = null;
+  var FUZZY_LIMIT = 30;
+
+  // 在一批条目里按子序列命中筛出候选，并按「多打几个字母」的差距升序排好，
+  // 供上层取前 FUZZY_LIMIT 条。只比拼音全拼与罗马字全拼，不乱序、不放宽。
+  function fuzzyCandidates(list, token) {
+    var scored = [];
+    list.forEach(function (x) {
+      var pyFull = String(x.pyFull || '');
+      var rpyFull = String(x.rpyFull || '');
+      var gap = Infinity;
+      if (pyFull && isSubsequence(token, pyFull)) gap = pyFull.length - token.length;
+      if (rpyFull && isSubsequence(token, rpyFull)) gap = Math.min(gap, rpyFull.length - token.length);
+      if (gap !== Infinity) scored.push({ x: x, gap: gap });
+    });
+    scored.sort(function (a, b) { return a.gap - b.gap; });
+    return scored;
+  }
+
   function filteredList() {
+    fuzzyMeta = null;
     var list = baseList();
     if (state.line) {
       list = list.filter(function (x) { return String(x.line || '').trim() === state.line; });
@@ -5393,7 +5446,30 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
               return !excludes.some(function (t) { return matchesQuery(x, t, true); });
             });
           }
-          list = loose;
+          if (loose.length) {
+            list = loose;
+          } else {
+            // 最后一档：单 token、纯 ASCII 字母、长度 ≥4 才启用子序列模糊，
+            // 把「拼错一点的拼音」也捞回来。多词与短串（如 lyx）不放开，控制噪声。
+            var only = tokens[0] || '';
+            if (tokens.length === 1 && /^[a-z]{4,}$/.test(only)) {
+              var cands = fuzzyCandidates(list, only);
+              var shownC = cands;
+              if (excludes.length) {
+                shownC = cands.filter(function (o) {
+                  return !excludes.some(function (t) { return matchesQuery(o.x, t, true); });
+                });
+              }
+              if (shownC.length) {
+                list = shownC.slice(0, FUZZY_LIMIT).map(function (o) { return o.x; });
+                fuzzyMeta = { token: only, total: shownC.length, shown: list.length };
+              } else {
+                list = [];
+              }
+            } else {
+              list = [];
+            }
+          }
         } else {
           list = strict;
         }
@@ -6832,6 +6908,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     // 状态筛选只在「我的阅读」或搜索时生效，其他场景静默清掉，避免出现无效条件
     if (state.tab === 'all' && !state.q.trim()) state.status = 'all';
     var list = filteredList();
+    var fuzzyInfo = fuzzyMeta;   // 抓现行：只认这一次 filteredList 的结果
     // 选择集与当前可见集合对齐；不在批量态时清空，避免退出后残留
     // 选择集与当前可见集合对齐。不在批量态（或不在「我的阅读」）时清空，
     // 避免退出批量后残留一批看不见的选择，下次进批量态就带着走。
@@ -6854,6 +6931,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       $('resultbar').hidden = true;
       $('loadMore').hidden = true;
       $('empty').hidden = true;
+      $('fuzzyHint').hidden = true;
       $('continueRow').hidden = true;
       $('spineShelf').hidden = true;
       gridEl.hidden = true;
@@ -6872,6 +6950,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       $('resultbar').hidden = true;
       $('loadMore').hidden = true;
       $('empty').hidden = true;
+      $('fuzzyHint').hidden = true;
       $('continueRow').hidden = true;
       $('spineShelf').hidden = true;
       $('minebar').hidden = true;
@@ -6940,6 +7019,17 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     }
     $('resultCount').textContent = countText;
     $('resultLabel').textContent = labelText;
+    // 拼音子序列模糊兜底命中时，在结果区顶部给一行克制的「近似结果」提示；
+    // 精确/前缀命中的正常结果 fuzzyInfo 为空，提示保持隐藏，行为完全不变。
+    var fuzzyHintEl = $('fuzzyHint');
+    if (fuzzyInfo && list.length) {
+      fuzzyHintEl.textContent = '未找到精确匹配，以下为拼音近似结果（' + fuzzyInfo.total + ' 条' +
+        (fuzzyInfo.shown < fuzzyInfo.total ? '，显示前 ' + fuzzyInfo.shown + ' 条' : '') + '）';
+      fuzzyHintEl.hidden = false;
+    } else {
+      fuzzyHintEl.textContent = '';
+      fuzzyHintEl.hidden = true;
+    }
     announceResults(list.length, labelText, filterCount);
 
     if (state.tab === 'mine') renderSpineShelf();

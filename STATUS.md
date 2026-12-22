@@ -68,3 +68,12 @@
 - **可访问性**：折叠按钮 `aria-expanded` + `aria-controls`（`spoilerBody-<id>`），展开后焦点不移走；`prefers-reduced-motion` 下淡入沿用既有降级；触屏命中 ≥44、桌面 ≥24。
 - **不破**：卡高 390=397 / 320=347、首卡 y=216/216、320 无横向溢出、`--fs` 档位、命中区均未动。
 - **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希）；`test-merge` 41/41；`check-docs` / `check-deploy` 通过；`npm run verify` **305/305**（新增 3 条真断言：`sp` 落库、导出保留 `spoiler`、书评区默认折叠且展开后正文可读）。README / HANDOVER 验收项数已同步为 305。
+
+### 2026-12-22 R8 收尾：拼音子序列模糊兜底 + 剧透展开正文可辨（v1.28.6 未升版）
+
+- **拼音模糊兜底（不再「拼错一点就静默空」）**：`searchRank` / `filteredList` 新增最后一档「子序列模糊」。仅当严格匹配与宽松（去标点）匹配**都 0 命中**时启用，且只对**单 token、纯 ASCII 字母、长度 ≥4** 的查询生效——查询字母按顺序出现在 `pyFull` 或 `rpyFull` 中即命中（`langyuxiangliao ⊂ langyuxiangxinliao`、`lyxl ⊂ lyxxl`），不放宽到乱序。噪声控制：按「多打几个字母」的差距排序，命中上限 30 条；精确/前缀命中的正常结果完全不经过此档、行为不变。
+- **近似结果提示**：模糊档有结果时，结果区顶部输出一行 `.hint`「未找到精确匹配，以下为拼音近似结果（N 条）」（超 30 时补「显示前 30 条」），复用现有 hint 样式，不新增视觉体系；精确查询下该行隐藏。
+- **placeholder 与能力对齐**：搜索框 placeholder「搜索书名 / 作者」→「搜索书名 / 作者 / 拼音」；title 改为准确说明 `支持 作者: 出版社: 评: 年: 分: 题材: 语法；拼音可全拼（langyuxiangxinliao）或首字母（lyxxl）`；语法 chips 未动。
+- **剧透展开正文可辨**：`.review-item.is-spoiler .spoiler-body:not([hidden])` 加 `border-left: 2px solid var(--vermilion)` + `padding-left:10px` + `color-mix(in srgb, var(--vermilion) 6%, transparent)` 极浅底色（走 token，无硬编码色），只在该区生效，不动折叠/展开与 aria。
+- **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希，`check-csp` OK）；`check-docs` / `check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **308/308**（新增 3 条真断言：拼错的拼音有子序列近似结果并显示近似提示、精确全拼不出现近似提示、展开的剧透正文有左侧朱红标记）。README / HANDOVER 验收项数已同步为 308。
+- **截图**：`frontend-opt/evidence/ux-walkthrough-20261222/r8-ln/`（`01-desktop-1280-fuzzy-langyuxiangliao.png` 3 条近似 + 提示、`02-desktop-1280-exact-lyxxl.png` 正常结果无提示、`03/04-desktop-1280-spoiler-*.png` 剧透展开正文带左侧朱红标记、`05-mobile-390-fuzzy-langyuxiangliao.png` 390 无横向溢出）。

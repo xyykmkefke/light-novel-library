@@ -878,6 +878,51 @@ await acquireBrowserLock({ label: 'ln-verify' });
       check('罗马字长音省略写法可命中', false, '未取到含长音样本');
     }
 
+    // 4d) 子序列模糊兜底：全拼故意少打一个字母（拼错/漏打），严格与前缀都无结果时，
+    //     按「查询字母按顺序出现在全拼中」捞回近似结果，并显示「未找到精确匹配」提示。
+    const fuzzyCase = await cdp.evaluate(`(() => {
+      const sub = (q, s) => { let i = 0; for (let j = 0; j < s.length && i < q.length; j++) if (s[j] === q[i]) i++; return i === q.length; };
+      const all = (window.LN_DATA || []).filter((v) => !v.c && !v.gn && !v.ver && v.pyFull && v.pyFull.length >= 8);
+      // 所有可被严格匹配到的字段拼成一张大表：变形串若仍是某处的连续子串，strict 就会命中，
+      // 证明不了模糊档，跳过。
+      const corpus = (window.LN_DATA || []).map((v) => (v.pyFull || '') + '|' + (v.py || '') + '|' + (v.rpyFull || '') + '|' + (v.en || '')).join('\\n');
+      for (const x of all) {
+        const py = x.pyFull;
+        for (let k = 2; k < py.length - 1; k++) {
+          const typo = py.slice(0, k) + py.slice(k + 1); // 删中间一个字母
+          if (typo.length < 4 || !/^[a-z]{4,}$/.test(typo)) continue;
+          if (corpus.indexOf(typo) >= 0) continue;        // 仍是别处连续子串 → strict 就能中
+          if (!sub(typo, py)) continue;                   // 必须仍是子序列
+          return { id: String(x.i), py, typo };
+        }
+      }
+      return null;
+    })()`);
+    if (fuzzyCase) {
+      await setSearch(fuzzyCase.typo);
+      const fuzzyState = await cdp.evaluate(`(() => ({
+        ids: [...document.querySelectorAll('.card')].map((c) => c.dataset.id),
+        hintShown: !document.getElementById('fuzzyHint').hidden,
+        hintText: document.getElementById('fuzzyHint').textContent || ''
+      }))()`);
+      check('拼错一点的拼音有子序列近似结果并显示近似提示',
+        fuzzyState.ids.length >= 1 && fuzzyState.ids.includes(fuzzyCase.id) &&
+        fuzzyState.hintShown && /近似/.test(fuzzyState.hintText),
+        JSON.stringify({ typo: fuzzyCase.typo, py: fuzzyCase.py, n: fuzzyState.ids.length, hit: fuzzyState.ids.includes(fuzzyCase.id), hint: fuzzyState.hintShown }));
+      // 精确全拼：仍是正常结果，且不出现「近似结果」提示（精确/前缀路径行为不变）
+      await setSearch(fuzzyCase.py);
+      const exactState = await cdp.evaluate(`(() => ({
+        ids: [...document.querySelectorAll('.card')].map((c) => c.dataset.id),
+        hintShown: !document.getElementById('fuzzyHint').hidden
+      }))()`);
+      check('精确全拼仍是正常结果、不出现近似提示',
+        exactState.ids.includes(fuzzyCase.id) && exactState.hintShown === false,
+        JSON.stringify({ py: fuzzyCase.py, n: exactState.ids.length, hit: exactState.ids.includes(fuzzyCase.id), hint: exactState.hintShown }));
+    } else {
+      check('拼错一点的拼音有子序列近似结果并显示近似提示', false, '未取到可用于模糊的样本');
+      check('精确全拼仍是正常结果、不出现近似提示', false, '未取到样本');
+    }
+
     // 5) 作者独立索引：作者名只存在于 au 包，不出现于任何书名
     const auOnly = await cdp.evaluate(`(() => {
       const corpus = (window.LN_DATA || []).map((x) => (x.cn || '') + '|' + (x.n || '')).join('\\n');
@@ -1263,7 +1308,8 @@ await acquireBrowserLock({ label: 'ln-verify' });
         ok: true,
         expanded: btn.getAttribute('aria-expanded'),
         hidden: body ? body.hidden : null,
-        text: body ? (body.textContent || '').trim() : ''
+        text: body ? (body.textContent || '').trim() : '',
+        borderLeft: body ? getComputedStyle(body).borderLeftWidth : null
       };
     })()`);
     check('含剧透评论在书评区默认折叠、点击展开后可读',
@@ -1272,6 +1318,10 @@ await acquireBrowserLock({ label: 'ln-verify' });
       spoilerExpanded.ok && spoilerExpanded.expanded === 'true' && spoilerExpanded.hidden === false &&
       spoilerExpanded.text.length > 0,
       JSON.stringify({ c: spoilerCollapsed, e: spoilerExpanded }));
+    // 展开后的剧透正文应有左侧朱红标记（border-left 2px），以区别于普通评论 excerpt
+    check('展开的剧透正文有左侧朱红标记',
+      parseFloat(spoilerExpanded.borderLeft) >= 2,
+      'border-left-width=' + spoilerExpanded.borderLeft);
     // 回到详情，继续后续导出 / 草稿断言
     await cdp.evaluate(`(() => { location.hash = 'd=' + ${JSON.stringify(pick.id)}; })()`);
     await sleep(300);
