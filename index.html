@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-QcsFCIfxNosH+rz5BF4l/G0RaFx1neO0YNDSXhSipu4=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-eECt8VgMZl5HmOyLUYNwez3RB0FKwD3iqoe/pLH6RUs=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -343,6 +343,21 @@ header .wrap { padding: 14px 32px 0; }
 @media (hover: hover) { .hdel:hover { color: var(--vermilion-ink); background: var(--paper-2); } }
 .hclear { display: block; width: 100%; text-align: left; padding: 8px 6px; color: var(--ink-2); border-top: 1px solid var(--rule); margin-top: 4px; border-radius: var(--radius-xs); }
 @media (hover: hover) { .hclear:hover { color: var(--vermilion-ink); background: var(--paper-2); } }
+/* R7：搜索语法快捷 chips。聚焦空搜索框、历史面板未展开时出现在输入框下方；
+   点一下把字段前缀填进输入框，把「字段语法藏在 ? 帮助里」变成可直接发现的入口。 */
+.search-syntax { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: var(--z-hist);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px;
+  background: var(--paper); border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow-2); }
+.search-syntax .hlabel { padding: 0; }
+.syn-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 10px;
+  border: 1px solid var(--rule-field); border-radius: var(--radius-pill);
+  background: var(--paper); color: var(--ink); font-size: var(--t-sm); cursor: pointer; }
+.syn-chip i { font-style: normal; font-family: var(--mono); font-size: var(--t-xs); color: var(--ink-2); }
+@media (hover: hover) { .syn-chip:hover { border-color: var(--vermilion); color: var(--vermilion-ink); } }
+.syn-chip:focus-visible { outline-offset: 2px; border-color: var(--vermilion); }
+/* 从「查看书评」跳入后短暂高亮目标书评，帮眼睛定位 */
+.review-item.flash { animation: reviewFlash 1.6s var(--ease); }
+@keyframes reviewFlash { 0%, 100% { background: transparent; } 25%, 60% { background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--vermilion); } }
 .suglist { list-style: none; margin: 0; padding: 0; }
 .sug { display: flex; gap: 8px; align-items: baseline; padding: 8px 6px; cursor: pointer; border-radius: var(--radius-xs); }
 .sug.active { background: var(--paper-2); color: var(--ink); }
@@ -1768,6 +1783,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   .ctool { min-height: 44px; min-width: 44px; }
   .ctool.icon { width: 44px; }
   .ctool[data-act="vols"] { display: none; }
+  .syn-chip { min-height: 44px; }
 }
 @media (pointer: coarse) {
   .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
@@ -2448,24 +2464,25 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           <circle cx="11" cy="11" r="7"></circle>
           <path d="m20 20-3.5-3.5"></path>
         </svg>
-        <input id="search" type="search" placeholder="搜索书名、作者或拼音" title="支持 作者: 出版社: 评: 年: 分: 题材: 语法" autocomplete="off" aria-label="搜索书名" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="searchHist">
+        <input id="search" type="search" placeholder="搜索书名 / 作者" title="支持 作者: 出版社: 评: 年: 分: 题材: 语法；单字拼音亦可搜" autocomplete="off" aria-label="搜索书名 / 作者" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="searchHist">
         <button class="search-clear" id="searchClear" type="button" aria-label="清空搜索" title="清空搜索（Esc）">×</button>
         <div class="searchhist" id="searchHist" hidden></div>
+        <div class="search-syntax" id="searchSyntax" hidden></div>
       </div>
       <nav class="spine-nav" aria-label="书脊导航">
-        <button class="spine-item active" data-tab="all" aria-current="page" tabindex="0">
+        <button class="spine-item active" data-tab="all" aria-current="page" tabindex="0" title="全库书目（全部条目）" aria-label="全库书目（全部条目）">
           <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>
-          <span class="spine-text">书架</span>
+          <span class="spine-text">全库</span>
         </button>
-        <button class="spine-item" data-tab="mine" tabindex="-1">
+        <button class="spine-item" data-tab="mine" tabindex="-1" title="我的阅读（收藏与进度）" aria-label="我的阅读（收藏与进度）">
           <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></svg>
-          <span class="spine-text">书签<span class="count" id="mineCount">0</span></span>
+          <span class="spine-text">我的阅读<span class="count" id="mineCount">0</span></span>
         </button>
-        <button class="spine-item" data-tab="stats" tabindex="-1">
+        <button class="spine-item" data-tab="stats" tabindex="-1" title="笔记 · 统计与书评" aria-label="笔记 · 统计与书评">
           <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20V11"/><path d="M12 20V4"/><path d="M19 20v-6"/><path d="M3 20h18"/></svg>
-          <span class="spine-text">笔记</span>
+          <span class="spine-text">笔记 · 统计</span>
         </button>
-        <button class="spine-item" data-tab="tools" tabindex="-1">
+        <button class="spine-item" data-tab="tools" tabindex="-1" title="工具">
           <svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></svg>
           <span class="spine-text">工具</span>
         </button>
@@ -2521,9 +2538,9 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         <button class="btn adv-filter" id="includeNovelBtn" type="button" aria-pressed="false" title="显示只收录在 Bangumi「小说」标签下的一般小说">含一般小说</button>
         <button class="btn adv-filter" id="showVersionsBtn" type="button" aria-pressed="false" title="显示同名系列的其他版本，默认隐藏">显示重复版本</button>
         <button class="btn adv-filter" id="showRnBtn" type="button" aria-pressed="false" title="显示 RanobeDB 扩展书目（≥2 卷），默认隐藏并按需加载">显示扩展书目</button>
-        <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的阅读的条目">只看已收藏</button>
+        <button class="btn adv-filter" id="onlyMineBtn" type="button" aria-pressed="false" title="只显示已加入我的阅读的条目">只看已加入</button>
         <button class="btn adv-filter" id="highScoreBtn" type="button" aria-pressed="false" title="只显示评分 8.0 及以上的作品">高分 ≥8.0</button>
-        <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的阅读的条目，只看还没收藏的">隐藏已收藏</button>
+        <button class="btn adv-filter" id="hideMineBtn" type="button" aria-pressed="false" title="隐藏已加入我的阅读的条目，只看还没加入的">隐藏已加入</button>
         <button class="btn" id="clearFiltersBtn" type="button" hidden title="清除类型、题材、状态与搜索等筛选条件">清除筛选</button>
         <button class="btn adv-filter" id="copyViewBtn" type="button" title="复制包含当前筛选的链接">复制视图链接</button>
         <button class="btn" id="advFilterToggle" type="button" aria-expanded="false" title="类型、书系、范围开关与复制视图等次要筛选">更多筛选</button>
@@ -2546,18 +2563,18 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
 
 <main class="wrap">
   <div class="notice" id="storageWarn" hidden>
-    当前浏览器禁用了本地存储，加入的书目只在本次打开期间有效。请切到「书签」用「导出备份」保存结果。
+    当前浏览器禁用了本地存储，加入的书目只在本次打开期间有效。请切到「我的阅读」用「导出备份」保存结果。
   </div>
 
   <div class="notice datastatus" id="dataStatus" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
-  <section class="page" id="page-shelf" hidden aria-label="书架 · 全库">
-    <h2 class="page-title">书架 · 全库</h2>
+  <section class="page" id="page-shelf" hidden aria-label="全库书目">
+    <h2 class="page-title">全库书目</h2>
   </section>
 
-  <section class="page" id="page-mine" hidden aria-label="书签 · 我的书架">
-    <div class="spine-shelf" id="spineShelf" hidden aria-label="我的书架（书脊竖排）"></div>
-    <h2 class="page-title">书签 · 我的书架</h2>
+  <section class="page" id="page-mine" hidden aria-label="我的阅读">
+    <div class="spine-shelf" id="spineShelf" hidden aria-label="我的阅读（书脊竖排）"></div>
+    <h2 class="page-title">我的阅读</h2>
     <div class="minebar" id="minebar" hidden>
       <div class="stat">收藏 <b id="statCount">0</b> 本</div>
       <span class="syncstate" id="syncState" hidden></span>
@@ -2692,7 +2709,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     </div>
     <div class="modal-actions">
       <button class="btn primary" id="detailContinue" type="button" hidden>继续读</button>
-      <button class="btn primary" id="detailToggle">加入我的阅读</button>
+      <button class="btn primary" id="detailToggle">加入 · 我的阅读</button>
       <button class="btn" id="detailAddChildren" type="button" hidden></button>
       <button class="btn" id="detailEdit" type="button">本地纠错</button>
       <button class="btn" id="detailShare" type="button">复制链接</button>
@@ -4747,6 +4764,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     box.hidden = !mode;
     box.classList.toggle('sugmode', mode === 'sug');
     searchEl.setAttribute('aria-expanded', mode ? 'true' : 'false');
+    // 语法 chips 独立于历史面板：历史面板有内容（历史/联想）时收起，避免两个浮层打架。
+    renderSyntaxChips();
     if (mode === 'sug') {
       if (sugIndex >= sug.length) sugIndex = -1;
       var sugHtml = '<span class="hlabel" id="sugLabel">搜索建议</span>' +
@@ -4776,6 +4795,30 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     }).join('');
     html += '<button class="hclear" type="button">清除历史</button>';
     box.innerHTML = html;
+  }
+
+  // 搜索语法快捷 chips：聚焦空搜索框、且历史/联想面板未展开时，显示在输入框下方。
+  // 点一下把字段前缀（作者: / 年: / 题材: / 评:）填进输入框，把「藏进 ? 帮助」的语法做成可发现入口。
+  var SYNTAX_READY = false;
+  function renderSyntaxChips() {
+    var el = $('searchSyntax');
+    if (!el) return;
+    var hist = $('searchHist');
+    var focused = document.activeElement === searchEl;
+    var qv = searchEl.value.trim();
+    var show = focused && !qv && (!hist || hist.hidden);
+    if (show && !SYNTAX_READY) {
+      el.innerHTML = '<span class="hlabel">按字段搜索：</span>' +
+        [['作者:', '作者', '如 作者:米泽穗信'],
+         ['年:', '年份', '如 年:2020 或 年:2010-2020'],
+         ['题材:', '题材', '如 题材:奇幻'],
+         ['评:', '书评', '搜索短评与笔记正文']].map(function (c) {
+          return '<button type="button" class="syn-chip" data-syn="' + c[0] + '" title="' + c[2] + '">' +
+            c[1] + ' <i>' + c[0] + '</i></button>';
+        }).join('');
+      SYNTAX_READY = true;
+    }
+    el.hidden = !show;
   }
 
   // 选用一条历史词：回填输入框并立即搜索
@@ -5587,8 +5630,10 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       '</a>' +
       '<div class="ctools">' +
         volJump +
-        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle">' +
-          (picked ? '移出' : '＋ 加入') + '</button>' +
+        '<button class="ctool' + (picked ? ' on' : '') + '" type="button" data-act="toggle" aria-label="' +
+          (picked ? '移出我的阅读' : '加入 · 我的阅读') + '" title="' +
+          (picked ? '移出我的阅读' : '加入 · 我的阅读') + '">' +
+          (picked ? '移出' : '加入') + '</button>' +
         '<button class="ctool icon" type="button" data-act="menu" aria-label="更多操作" title="更多操作">' +
           '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
             '<circle class="dot" cx="3.5" cy="8" r="1.3"/><circle class="dot" cx="8" cy="8" r="1.3"/>' +
@@ -6339,7 +6384,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     });
     if (!entries.length) {
       panel.innerHTML = '<div class="stat-card stats-empty">还没有阅读记录<br>' +
-        '<button class="btn primary" type="button" data-stats="browse">去书架</button></div>';
+        '<button class="btn primary" type="button" data-stats="browse">去全库</button></div>';
       return;
     }
     var counts = { want: 0, doing: 0, pause: 0, done: 0, drop: 0 };
@@ -6962,8 +7007,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     if (!list.length) {
       if (state.tab === 'mine') {
         if (!Object.keys(myMap).length) {
-          emptyEl.innerHTML = '<b>还没有加入任何书目</b>切换到「书架」，点击封面即可加入阅读列表' +
-            '<br><button class="btn" id="browseAllBtn" type="button">去书架</button>';
+          emptyEl.innerHTML = '<b>还没有加入任何书目</b>切换到「全库」，点击封面即可加入阅读列表' +
+            '<br><button class="btn" id="browseAllBtn" type="button">去全库</button>';
         } else if (q) {
           // 有收藏但被关键词筛空：给出准确文案并支持一键清除
           emptyEl.innerHTML = '<b>没有找到匹配的书目</b>换个关键词试试' +
@@ -7122,7 +7167,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     contBtn.hidden = !canContinue;
     if (canContinue) contBtn.textContent = '继续读 · 第 ' + (vol + 1) + ' 卷';
     var btn = $('detailToggle');
-    btn.textContent = collected ? '移出我的阅读' : '加入我的阅读';
+    btn.textContent = collected ? '移出 · 我的阅读' : '加入 · 我的阅读';
     btn.className = canContinue ? 'btn' : ('btn' + (collected ? ' danger' : ' primary'));
   }
 
@@ -8535,9 +8580,22 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   $('searchHist').addEventListener('mousedown', function (e) {
     // 阻止输入框失焦，保证点击历史词/联想项/删除按钮能先生效
     if (e.target.closest('.hchip') || e.target.closest('.hdel') || e.target.closest('.hclear') ||
-      e.target.closest('.sug')) e.preventDefault();
+      e.target.closest('.sug') || e.target.closest('.syn-chip')) e.preventDefault();
   });
   $('searchHist').addEventListener('click', function (e) {
+    // 语法 chips：把字段前缀填进输入框（已有内容则追加），聚焦并把光标放到末尾，
+    // 交给用户继续补名字 / 年份。派发 input 让防抖逻辑重绘（chips 随之收起）。
+    var syn = e.target.closest('.syn-chip');
+    if (syn) {
+      var prefix = syn.dataset.syn || '';
+      var cur = searchEl.value;
+      var next = cur && !/\s$/.test(cur) ? cur + ' ' : cur;
+      searchEl.value = next + prefix;
+      searchEl.focus();
+      try { searchEl.setSelectionRange(searchEl.value.length, searchEl.value.length); } catch (err) { /* 部分浏览器 type=search 不支持 selection */ }
+      searchEl.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     var del = e.target.closest('.hdel');
     if (del) {
       var drop = del.dataset.del;
@@ -8560,6 +8618,23 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     var chip = e.target.closest('.hchip');
     if (!chip) return;
     applyHistQuery(chip.dataset.q);
+  });
+
+  // 语法 chips：点一下把前缀填进输入框（已有内容则空格分隔追加），聚焦并把光标放末尾，
+  // 再派发 input 让防抖逻辑重绘（chips 因输入框有值随即收起）。
+  $('searchSyntax').addEventListener('mousedown', function (e) {
+    if (e.target.closest('.syn-chip')) e.preventDefault();  // 防止输入框先失焦导致 chips 被收起
+  });
+  $('searchSyntax').addEventListener('click', function (e) {
+    var syn = e.target.closest('.syn-chip');
+    if (!syn) return;
+    var prefix = syn.dataset.syn || '';
+    var cur = searchEl.value;
+    searchEl.value = (cur && !/\s$/.test(cur) ? cur + ' ' : cur) + prefix;
+    searchEl.focus();
+    try { searchEl.setSelectionRange(searchEl.value.length, searchEl.value.length); } catch (err) { /* type=search 部分浏览器不支持 selection */ }
+    // 只填前缀、不立即搜索：等用户把名字 / 年份补全再触发（避免「作者:」裸前缀闪空态）。
+    renderSyntaxChips();
   });
 
   // 点击页面其他位置时收起历史面板
@@ -8853,8 +8928,15 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     var btn = e.target.closest('[data-status]');
     if (!btn || !modalId) return;
     var id = modalId;
-    closeDetail();
-    setStatus(id, btn.dataset.status);
+    var status = btn.dataset.status;
+    // R7：改状态后详情保持打开（toast 反馈由 setStatus 负责）。
+    // 原来这里先 closeDetail() 再 setStatus，用户想设进度得重新打开详情，多一步。
+    setStatus(id, status);
+    if (modalId === id) {
+      // 就地刷新详情：进度条 / 继续读主按钮 / 状态按钮 active 态随新状态更新
+      renderDetail(id);
+      focusQuiet($('#statusOpts [data-status="' + status + '"]'));
+    }
   });
 
   // 格式 / 藏书：改完就地刷新详情与列表，并计入待同步改动
@@ -9105,7 +9187,25 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     render();
     renderDetail(id);
     if (saved) {
-      toast('书评已保存：' + (byId.get(id).cn || byId.get(id).n));
+      // R7：toast 附「查看书评」，一键跳到「笔记 · 统计」并定位到这条书评，
+      // 免去用户自己找「笔记」页、再翻列表。书评列表按 rvU 倒序，刚存的就是第一条。
+      toast('书评已保存：' + (byId.get(id).cn || byId.get(id).n), {
+        label: '查看书评',
+        fn: function () {
+          closeDetail();
+          setTab('stats');
+          window.requestAnimationFrame(function () {
+            var target = document.querySelector('[data-stats-review="' + id + '"]');
+            if (!target) return;
+            if (typeof target.scrollIntoView === 'function') {
+              target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+            focusQuiet(target);
+            target.classList.add('flash');
+            setTimeout(function () { target.classList.remove('flash'); }, 1600);
+          });
+        }
+      });
     } else {
       // 不能说「已保存」：数据确实没写进去。草稿还在，所以提示该说的是
       //「没存上，但内容还在草稿里」，而不是让用户以为白写了。

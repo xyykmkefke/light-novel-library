@@ -1059,7 +1059,7 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('在读未读满时显示继续读主按钮',
       cont0.hidden === false && cont0.text === '继续读 · 第 2 卷' &&
       cont0.cls.split(' ').includes('primary') && cont0.toggleCls === 'btn' &&
-      cont0.toggleText === '移出我的阅读', JSON.stringify(cont0));
+      cont0.toggleText === '移出 · 我的阅读', JSON.stringify(cont0));
     await cdp.evaluate(`(() => { const c = document.getElementById('detailContinue'); c.focus(); c.click(); })()`);
     await sleep(300);
     const cont1 = await cdp.evaluate(`(() => {
