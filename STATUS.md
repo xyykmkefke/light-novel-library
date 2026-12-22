@@ -77,3 +77,28 @@
 - **剧透展开正文可辨**：`.review-item.is-spoiler .spoiler-body:not([hidden])` 加 `border-left: 2px solid var(--vermilion)` + `padding-left:10px` + `color-mix(in srgb, var(--vermilion) 6%, transparent)` 极浅底色（走 token，无硬编码色），只在该区生效，不动折叠/展开与 aria。
 - **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希，`check-csp` OK）；`check-docs` / `check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **308/308**（新增 3 条真断言：拼错的拼音有子序列近似结果并显示近似提示、精确全拼不出现近似提示、展开的剧透正文有左侧朱红标记）。README / HANDOVER 验收项数已同步为 308。
 - **截图**：`frontend-opt/evidence/ux-walkthrough-20261222/r8-ln/`（`01-desktop-1280-fuzzy-langyuxiangliao.png` 3 条近似 + 提示、`02-desktop-1280-exact-lyxxl.png` 正常结果无提示、`03/04-desktop-1280-spoiler-*.png` 剧透展开正文带左侧朱红标记、`05-mobile-390-fuzzy-langyuxiangliao.png` 390 无横向溢出）。
+
+### 2026-12-22 暗色主题（跟随系统偏好）
+
+**裁决登记：放宽「单浅色主题」约束。** 自本条起，本仓在 `prefers-color-scheme: dark` 下提供暗色主题；浅色仍是权威默认（`index.html` 的 `:root` 6 位 hex 未动），**无手动开关、无设置项、不做切换按钮**——只跟随系统偏好。落地方式为单个 `@media (prefers-color-scheme: dark)` 块覆盖 `:root` token（含 `color-scheme: dark`），`<head>` 追加暗色 `theme-color` meta。外部依据：MAL 长期无官方深色被反复抱怨、PWA 最佳实践要求响应系统偏好。
+
+- **色相**：暗羊皮 `--paper:#1b1710`，hue≈38°，保留暖色相（比冷峻 cyber 更暖、偏橄榄），非纯黑；正文 `--ink:#ecdfc4`。
+- **影响面**：仅视觉层——token 覆盖 + 封面图 1px 墨线（`outline`，不占盒、不改卡高 390=397 / 320=347 / 首卡 y=216）+ 暗色 `theme-color`。不动数据层 / URL 契约 / localStorage key / 功能入口 / `--mask-solid`（仍纯黑）/ 纸纹（暗色 `--paper-grain:none`，因 data URI stroke 写死 `%232e2418` 会发亮成噪点）。
+- **对比度（WCAG 实算，暗色）**：正文 13.53:1 / 副文 7.48:1 / 控件边界 3.39:1（守 1.4.11）/ 朱红强调 6.48:1 / 朱墨强调字 8.97:1 / 链接 7.20:1；书脊首字 `--ink-2` 对四档 band 最低 4.81:1（band3）全部 ≥4.5；`::selection`（纸暗字/朱墨浅底）8.97:1。全站可见文本节点自动扫描 4 态 `totalFails=0`。
+- **浅色零变化**：逐元素计算样式比对（baseline `HEAD:index.html` vs 当前），mine / stats / tools 三态 0 处差异；library 唯一差异是封面 `<img>` 异步 `.loaded` class 的时序（视觉属性 `rgb(46,36,24)|rgb(230,218,187)|…` 完全一致）——纯属图片加载时序，非样式变化。
+- **验收**：`check-csp` 3 脚本 / 3 哈希不变（无内联脚本改动）；`check-docs` / `check-deploy` 通过；`npm run verify` 全 PASS（无主题相关断言，未改 verify 断言）。
+- **截图**：`frontend-opt/evidence/userpov-20261222/dark-ln/`（`1-library` / `2-mine` / `3-detail` / `4-review-spoiler` / `5-tools` × `-light` / `-dark`，另含 `-baseline-light` 回归对照）。
+- **复查时间**：2027-03 复查（系统配色媒体查询在主流浏览器的行为、封面图 1px 墨线在超浅封面上的观感）；届时若需独立手动主题，另立条目再议。
+
+### 2026-12-22 数据快照徽标（结果条 · 与页脚同源）
+
+**问题**：本仓全库 2543 条是 Bangumi/RanobeDB 的镜像快照，快照来源与日期此前只写在页脚（`#dataUpdated`），结果列表里看不到 → 用户容易误当实时数据、据此做错决定。
+
+- **位置与文案**：`.resultbar` 内、`#resultLabel` 之后插入 `.snapshot-badge`，静态文案「快照 <time id="snapshotDate">2026-12-18</time> · Bangumi/RanobeDB」，`title="镜像快照，非官网实时数据"`。桌面/≥431 显示来源，≤430 及窄屏隐藏来源（`.snapshot-src{display:none}`）只留「快照 日期」，`max-width:42vw` + 省略号兜底。
+- **同源实现**：`renderDataUpdated()` 内对页脚与徽标用**同一次** `META.generatedAt` 读取（不二次读 META）。徽标写 `datetime="YYYY-MM-DD"` 并显示 `YYYY-MM-DD` 文本；页脚显示 `YYYY-MM-DD HH:MM`。二者日期前缀恒等（本地时区一致派生），`META` 缺失时两处同步显示「时间未知」。
+- **超期弱提示**：数据年龄 > 180 天时徽标加 `.is-stale`（`opacity:.8`）并追加「（N 个月前）」，**不用红色警报**（静态产物，弱化即可）。当前快照 2026-12-18（约 5 天）不触发；用响应拦截把 `generatedAt` 改到 2026-06-05 实测 stale 生效、日期与页脚仍一致。
+- **断点取舍（关键）**：原拟 ≤380 隐藏来源，但实测 **390** 下「2543 本 · 全部年份」+ 完整来源徽标因 flex `gap:8px` 叠加 `margin-left:8px` 会换到第二行，把结果条从 49px 撑到 76px、**首卡 y 由 216 下移到 243**；故把断点放宽到 **430px**（覆盖 390/412/428 常见移动宽度），隐藏来源后徽标约 94px，结果条恒为一行、首卡 y 稳定 216。来源信息页脚仍完整可见。
+- **对比度（WCAG 实算）**：徽标 `--ink-2` 对 `--paper` —— 浅色 **7.49:1** / 暗色 **7.48:1**；`is-stale` 时 `opacity:.8` 叠加后浅色 4.57:1 / 暗色 5.23:1，均 ≥ 4.5。字号 `--t-xs`（12px 底线）、命中区未动、不新增硬编码色（全程 `var(--ink-2)` / `var(--t-xs)`）。
+- **不破（逐像素实测，baseline HEAD vs 当前）**：卡高 1440 = 343.8 / 390 = 396.8 / 320 = 347.3（dH=0）；首卡 y 390/320 = 216.3（dY=0）、1440 = 305.3（dY=0）。三档视口徽标/计数/标签矩形重叠面积 = 0，320/390/1440 均无横向溢出（`scrollWidth==clientWidth`）。
+- **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希，改后 `check-csp` OK）；`check-docs` / `check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **308/308**（未新增/改动 verify 断言，项数不变）。headless Edge（Playwright）浅/暗 × 1440/390/320 截图与矩形实测见下。
+- **截图**：`frontend-opt/evidence/userpov-20261222/badge-ln/`（`resultbar-{1440,390,320}-{light,dark}.png`、`fullpage-top-*`、`stale-resultbar-*` 超期态；`measure-results.json` 为矩形/对比原始数据）。

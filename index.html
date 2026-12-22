@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-dH8zCsRMaarFguupFsg/4rk9AOPuZ6zPYFO3U/Yjrz8=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-IFLsmuG64Zs/riE5SvFGZl2zqQOqkkpeIHRXfBpOCss=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -18,6 +18,7 @@
 <link rel="preconnect" href="https://bgmimg.anibt.net" crossorigin>
 <link rel="dns-prefetch" href="https://bgmimg.anibt.net">
 <meta name="theme-color" content="#f0e6cf">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1710">
 <meta name="version" content="1.28.6">
 <style>
 @import url("fonts/noto-serif-sc-400.css");
@@ -124,6 +125,61 @@
   --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='5'%3E%3Cpath d='M0 4.5h5' stroke='%232e2418' stroke-opacity='.06' stroke-width='1'/%3E%3C/svg%3E");
 
   color-scheme: light;
+}
+
+/* ============================================================
+   暗色主题（2026-12-22）：跟随系统偏好，仅覆盖 token，无手动开关。
+   默认纸色仍是上面的权威 :root（浅色渲染零变化）；系统深色时整表替换。
+   羊皮纸暖色相保留（hue≈38°，比冷峻 cyber 更暖、偏橄榄），对比度均 WCAG 实算。
+   --accent 是 var(--vermilion) 别名，自动跟随，不重复声明。
+   ============================================================ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    /* 纸：暗羊皮 */
+    --paper: #1b1710;
+    --paper-2: #251f15;
+    --paper-edge: #3a3020;
+
+    /* 墨：两级（正文 13.53:1 / 副文 7.48:1） */
+    --ink: #ecdfc4;
+    --ink-2: #b7a684;
+
+    /* 朱：面 / 线 / 条（6.48:1）；朱墨：字 / 实心底（8.97:1） */
+    --vermilion: #e5806a;
+    --vermilion-ink: #f2a58f;
+    --vermilion-deep: #c85f49;
+
+    /* 靛：链接（7.20:1） */
+    --indigo: #86a9c2;
+
+    /* 线：三级 + 书口（控件边界 3.39:1，守 1.4.11） */
+    --rule: #3f3423;
+    --rule-2: #4d4029;
+    --rule-field: #7b6a46;
+
+    /* 遮罩：mask 语义不变，仍是纯黑 */
+    --scrim: #000;
+
+    /* 缺图书脊色带四档（与浅色同序，纯色不渐变） */
+    --ph-band-0: #2a2214;
+    --ph-band-1: #302719;
+    --ph-band-2: #3a2f1d;
+    --ph-band-3: #463723;
+
+    /* 纸纹 data URI 的 stroke 写死 %232e2418，暗色下会发亮成噪点，直接关闭 */
+    --paper-grain: none;
+
+    /* 阴影：暖棕 rgba → 黑色 rgba（暗底上暖棕会发灰发亮） */
+    --shadow-1: 0 1px 2px rgba(0,0,0,.5), 0 1px 1px rgba(0,0,0,.4);
+    --shadow-2: 0 4px 10px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.45);
+    --shadow-3: 0 16px 40px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.5);
+    --shadow-header: 0 4px 12px rgba(0,0,0,.5);
+  }
+
+  /* 封面是浅色书封，暗底易「炸白」：给载入的封面图加 1px 墨线（outline 不占盒、不改卡高）。
+     只在暗色生效，浅色渲染零变化。 */
+  .cover img { outline: 1px solid var(--rule); outline-offset: -1px; }
 }
 
 /* ---- 基础 ---- */
@@ -627,6 +683,23 @@ body.sheet-open { overflow: hidden; }
 }
 .resultbar b { font-size: var(--t-xl); color: var(--vermilion-ink); }
 .resultbar span { color: var(--ink-2); font-family: var(--sans); }
+/* ---- 数据快照徽标：结果条内直观标注「本列表是镜像快照」，避免用户误当实时数据。
+   取自页脚同源 META.generatedAt；浅/暗均走 --ink-2 对 --paper（7.49 / 7.48:1），不新增硬编码色。 ---- */
+.snapshot-badge {
+  font-size: var(--t-xs);          /* 12px 底线，符合角标字阶 */
+  color: var(--ink-2);
+  white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  margin-left: 8px; vertical-align: baseline;
+}
+.snapshot-badge time { font-variant-numeric: tabular-nums; }
+.snapshot-badge.is-stale { opacity: .8; }
+/* 断点 430px（原拟 380）：390/412/428 等常见移动宽度下若显示来源，「N 本 + 来源徽标」会因
+   flex gap 叠加换到第二行、把结果条从 49px 撑到 76px、首卡 y 从 216 下移到 243。隐藏来源后徽标约 94px，
+   结果条恒为一行，首卡 y 稳定 216；来源信息页脚仍完整可见。 */
+@media (max-width: 430px) {
+  .snapshot-badge .snapshot-src { display: none; }
+  .snapshot-badge { max-width: 42vw; }
+}
 
 /* ---- 全库书封网格：横排 120×170 gap12 ----
    卡宽下限抬到 132px：桌面 1280（≈147px）/1024（≈150px）下 meta 的「日期 · N 卷」完整可读，
@@ -2669,6 +2742,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   <div class="statusrow" id="statusRow" hidden></div>
   <div class="resultbar" id="resultbar">
     <b id="resultCount">0</b><span id="resultLabel"></span>
+    <span class="snapshot-badge" title="镜像快照，非官网实时数据">快照 <time id="snapshotDate" datetime="">—</time><span class="snapshot-src"> · Bangumi/RanobeDB</span></span>
   </div>
   <div class="hint fuzzy-hint" id="fuzzyHint" hidden></div>
   <div class="grid" id="grid" tabindex="-1" aria-busy="true">
@@ -10922,16 +10996,28 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   function renderDataUpdated() {
     var el = $('dataUpdated');
     if (!el) return;
+    var snapEl = $('snapshotDate');
+    var snapBadge = snapEl ? snapEl.closest('.snapshot-badge') : null;
     var ts = META && META.generatedAt;
     var d = ts ? new Date(ts) : null;
     if (!d || isNaN(d.getTime())) {
       el.textContent = '时间未知';
+      if (snapEl) { snapEl.textContent = '时间未知'; snapEl.removeAttribute('datetime'); }
+      if (snapBadge) snapBadge.classList.remove('is-stale');
       return;
     }
     function p(n) { return (n < 10 ? '0' : '') + n; }
-    el.textContent = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
-      ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    var ymd = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    el.textContent = ymd + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     el.title = 'Bangumi 数据快照：' + ts;
+    // 结果条快照徽标与页脚同源（同一次读取 META.generatedAt）：只取日期，超 180 天弱提示「N 个月前」。
+    if (snapEl) {
+      var ageDays = (Date.now() - d.getTime()) / 86400000;
+      var stale = ageDays > 180;
+      snapEl.setAttribute('datetime', ymd);
+      snapEl.textContent = ymd + (stale ? '（' + Math.floor(ageDays / 30) + ' 个月前）' : '');
+      if (snapBadge) snapBadge.classList.toggle('is-stale', stale);
+    }
   }
 
   function cmpVersion(a, b) {
