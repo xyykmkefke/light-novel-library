@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-QeDWYmEgu3UhM7kz0Qu/pSfpl4CnjQUmP5dhvcDA9JM=' 'sha256-EC09q/FtSQhyl29rauom7FOX36d6xQ8ifB4wEJDua+o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-JejVGFAnNS1Zt2WMkSkKWhk9i6lbhznLtY+Mx5/rgnk=' 'sha256-xZY9+pK9Get3mWcM+J1t3faFfWf5Ly/C66FpUO8Kf4g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -1251,7 +1251,10 @@ body.sheet-open { overflow: hidden; }
   position: relative;
   z-index: 1;
   max-width: 1040px;
+  /* 100vh 在移动端是「地址栏收起」的大视口；地址栏展开后面板底部会落到可视区外，
+     关闭按钮随之不可达。用 dvh 跟随真实可视高度，保留 vh 作为旧浏览器回退。 */
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   margin: 24px auto;
   background: var(--paper);
   border: 1px solid var(--rule-2);
@@ -1502,7 +1505,10 @@ body.sheet-open { overflow: hidden; }
   position: relative;
   z-index: 1;
   max-width: 560px;
+  /* v5.6：这条规则没有媒体查询包裹，移动端同样生效，但上一轮只改了 .modal-panel，
+     帮助/设置面板在地址栏展开时仍会把底部推出可视区。补同样的 dvh 回退。 */
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
   overflow-y: auto;
   margin: 24px auto;
   background: var(--paper);
@@ -1843,7 +1849,7 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 }
 
 @media (max-width: 560px) {
-  .modal-panel, .help-panel { margin: 10px; max-height: calc(100vh - 20px); padding: 20px 16px; }
+  .modal-panel, .help-panel { margin: 10px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); padding: 20px 16px; }
   .dp-col-info { flex-direction: column; }
   .detail-cover { width: 140px; }
   .modal-actions { flex-direction: column; }
@@ -2609,6 +2615,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
           <option value="all">全部书系</option>
         </select>
         <select id="sort" aria-label="排序">
+          <option value="recent" title="在读 / 最近动过的排在前，无记录时回退评分">最近在读</option>
           <option value="score" title="按收藏数加权，避免低票作品霸榜">按评分</option>
           <option value="heat">按热度</option>
           <option value="date">按发售日</option>
@@ -3988,7 +3995,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     kind: 'all',
     genre: 'all',
     line: '',
-    sort: 'score',
+    // 默认「最近在读」：有本地记录时在读书目按最近更新排前，无记录回退评分（见 sortList 的 recent 分支）
+    sort: 'recent',
     status: 'all',
     onlyMine: false,
     highScore: false,
@@ -4707,7 +4715,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     }
     if (map.gr === 'all' || Object.prototype.hasOwnProperty.call(GENRE_LABEL, map.gr)) state.genre = map.gr;
     if (typeof map.ln === 'string') state.line = map.ln;
-    if (['score', 'heat', 'date', 'name', 'vol', 'mineRating'].indexOf(map.o) >= 0) state.sort = map.o;
+    if (['recent', 'score', 'heat', 'date', 'name', 'vol', 'mineRating'].indexOf(map.o) >= 0) state.sort = map.o;
     if (['all'].concat(STATUS_ORDER).indexOf(map.st) >= 0) state.status = map.st;
     if (map.om === '1' || map.om === '0' || typeof map.om === 'boolean') {
       state.onlyMine = map.om === '1' || map.om === true;
@@ -4741,11 +4749,22 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   // 记住上次的浏览偏好，直接打开页面（无 hash）时沿用
   function loadPrefs() {
     if (!canStore) return null;
+    var p;
     try {
-      return JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
     } catch (e) {
       return null;
     }
+    if (!p || typeof p !== 'object') return null;
+    // 一次性迁移（保持同一 v1 键，用 sv2 哨兵标记，幂等）：旧版每次渲染都把 o=score
+    // 写进偏好，回访者会被自动写入的排序拉回评分墙。首次读到旧的（无 sv2）时继承全部
+    // 字段、只把排序覆盖为 recent 并打标回写；此后用户显式选的排序（含 score）按原样保留。
+    if (p.sv2 !== '1') {
+      p.o = 'recent';
+      p.sv2 = '1';
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* 忽略 */ }
+    }
+    return p;
   }
 
   function savePrefs() {
@@ -4768,7 +4787,9 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         hm: state.hideMine,
         ms: state.mineSort,
         fmt: state.fmt,
-        owd: state.ownedOnly ? '1' : '0'
+        owd: state.ownedOnly ? '1' : '0',
+        // 迁移哨兵：写入后 loadPrefs 不再把排序强改为 recent（用户显式选择得以保留）
+        sv2: '1'
       }));
     } catch (e) { /* 存储失败不影响浏览 */ }
   }
@@ -5659,6 +5680,23 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       });
     }
     switch (state.sort) {
+      // 最近在读：本地有记录的书按最近更新时间（u，缺失退回加入时间 t）降序排前；
+      // 尚无任何本地记录时回退到与「按评分」一致的贝叶斯加权口径，避免空首页。
+      // 复用 myMap 与既有 bayesScore，不引入新状态。
+      case 'recent':
+        if (!Object.keys(myMap).length) {
+          return copy.sort(function (a, b) {
+            return bayesScore(b) - bayesScore(a) || (b.h || 0) - (a.h || 0);
+          });
+        }
+        return copy.sort(function (a, b) {
+          var ea = myMap[String(a.i)] || {};
+          var eb = myMap[String(b.i)] || {};
+          var ta = Number(ea.u) || Number(ea.t) || 0;
+          var tb = Number(eb.u) || Number(eb.t) || 0;
+          if (tb !== ta) return tb - ta;
+          return bayesScore(b) - bayesScore(a) || (b.h || 0) - (a.h || 0);
+        });
       case 'heat':
         return copy.sort(function (a, b) { return (b.h || 0) - (a.h || 0); });
       case 'date':
@@ -5859,7 +5897,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     if (state.q.trim()) chips.push({ k: 'q', label: '搜索', v: state.q.trim() });
     if (state.kind !== 'all') chips.push({ k: 'kind', label: '类型', v: chipLabel('kind') });
     if (state.genre !== 'all') chips.push({ k: 'genre', label: '题材', v: GENRE_LABEL[state.genre] || state.genre });
-    if (state.sort !== 'score') chips.push({ k: 'sort', label: '排序', v: chipLabel('sort') });
+    if (state.sort !== 'recent') chips.push({ k: 'sort', label: '排序', v: chipLabel('sort') });
     if (state.status !== 'all') chips.push({ k: 'status', label: '状态', v: STATUS[state.status] || state.status });
     if (state.year !== 'all') chips.push({ k: 'year', label: '年份', v: state.year + ' 年' });
     // 书系以前算进「筛选 · N」却不出 chip：用户看得到数字、找不到能点掉的入口
@@ -5906,8 +5944,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       state.genre = 'all';
       $('genre').value = 'all';
     } else if (key === 'sort') {
-      state.sort = 'score';
-      $('sort').value = 'score';
+      state.sort = 'recent';
+      $('sort').value = 'recent';
     } else if (key === 'status') {
       state.status = 'all';
     } else if (key === 'year') {
@@ -6392,7 +6430,9 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   function renderContinue() {
     var row = $('continueRow');
     var box = $('continueList');
-    var show = state.tab === 'mine' && !state.q.trim() && state.status === 'all' && !state.bulk;
+    // 「全部」（默认书架）与「我的阅读」都展示：默认首屏即队列优先。搜索态/状态筛选/批量选择时隐藏。
+    var show = (state.tab === 'mine' || state.tab === 'all') &&
+      !state.q.trim() && state.status === 'all' && !state.bulk;
     var items = show ? continueItems(DATA, myMap, CONTINUE_LIMIT) : [];
     row.hidden = !items.length;
     if (!items.length) { box.innerHTML = ''; return; }
@@ -6838,7 +6878,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
   // 书脊页：四个全屏页容器（阶段 1 结构层）。共享渲染节点（网格、结果条、
   // 空状态等）在 render 时按当前页挂载，id 与事件委托全部保持不变。
   var PAGE_NODES = {
-    shelf: ['statusRow', 'resultbar', 'grid', 'loadMore', 'empty'],
+    shelf: ['statusRow', 'resultbar', 'continueRow', 'grid', 'loadMore', 'empty'],
     mine: ['minebar', 'bulkbar', 'statusRow', 'continueRow', 'resultbar', 'grid', 'loadMore', 'empty'],
     notes: ['statsPanel'],
     tools: []
@@ -8568,7 +8608,7 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
     state.genre = 'all';
     state.line = '';
     state.status = 'all';
-    state.sort = 'score';
+    state.sort = 'recent';
     state.onlyMine = false;
     state.highScore = false;
     state.hideMine = false;
@@ -8690,15 +8730,29 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       return;
     }
     // T5 / T8：Esc 清空并失焦（空值时也失焦收起联想面板）
+    // v5.4：原来的无条件 blur() 会把焦点丢给 body —— 搜索面板还展开着，焦点却没了归宿，
+    //       键盘用户只能从头 Tab 一遍。改成分两种情况给出落点：
+    //       有词 → 清空后留在输入框（大概率还要继续输）；空词 → 收起面板并把焦点还给开关。
     if (e.key === 'Escape' && (searchEl.value || document.activeElement === searchEl)) {
       e.preventDefault();
       if (searchEl.value) {
         searchEl.value = '';
         state.q = '';
         render();
+        renderHist();
+        searchEl.focus();
+        return;
       }
       renderHist();
-      searchEl.blur();
+      var barForEsc = document.querySelector('.topbar');
+      if (barForEsc) barForEsc.classList.remove('search-open');
+      var tglForEsc = $('searchToggle');
+      if (tglForEsc) {
+        tglForEsc.setAttribute('aria-expanded', 'false');
+        tglForEsc.focus();
+      } else {
+        searchEl.blur();
+      }
       return;
     }
     if (e.key === 'Enter') {
@@ -11165,7 +11219,8 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
       }
     });
     // 脚本在 body 末尾，直接注册即可；不再等 load，避免远程封面拖慢首次安装
-    navigator.serviceWorker.register('sw.js').then(function (reg) {
+    // updateViaCache:'none'：sw.js 不走 HTTP 缓存，否则 max-age 内检查不到新版本
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
       // 暴露注册对象，便于调试与验收
       window.__lnSwReg = reg;
       // 页面重新可见时主动检查一次更新（参考 web.dev 的 Service Worker 生命周期建议）
