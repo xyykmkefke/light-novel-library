@@ -4,34 +4,13 @@
 // 中途被 Ctrl-C / 崩溃 / 磁盘写满时会留下半截 JSON，而 exists() 只看得见文件名，
 // 那个系列会被永久当成「已完成」，之后再也不会重抓（也没有任何告警）。
 // 先写同目录临时文件再 rename，中断时原文件要么还是旧的、要么是完整的新文件。
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile, rename } from 'node:fs/promises';
+import { writeFileAtomic, writeFileAtomicStable } from './data-kit.mjs';
 
-export async function writeFileAtomic(file, text, encoding = 'utf8') {
-  // 临时文件必须和目标同目录（同一文件系统），否则 rename 可能跨盘失败。
-  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    await writeFile(tmp, text, encoding);
-    await rename(tmp, file);
-  } catch (err) {
-    try { await unlink(tmp); } catch { /* 临时文件可能根本没建出来 */ }
-    throw err;
-  }
-}
-
-// 内容未变时沿用旧文件的 generatedAt：构建脚本每次都 new Date()，即使零变更也
-// 会改 mtime / 产生无意义 diff，无法做字节级复现。tsRe 默认匹配 JSON 里的字段。
-export async function writeFileAtomicStable(file, text, tsRe) {
-  const re = tsRe || /"generatedAt":"[^"]*"/;
-  try {
-    const prev = await readFile(file, 'utf8');
-    const mask = (s) => s.replace(re, '"generatedAt":"<ts>"');
-    if (mask(prev) === mask(text)) {
-      const m = prev.match(re);
-      if (m) return writeFileAtomic(file, text.replace(re, m[0]));
-    }
-  } catch (err) { if (!err || err.code !== 'ENOENT') throw err; }
-  return writeFileAtomic(file, text);
-}
+// 原子写两份函数来自 ./data-kit.mjs（五仓单一真源）：
+// writeFileAtomic 临时名带 pid+UUID（优于原 Date.now），失败清理；
+// writeFileAtomicStable 内容未变时沿用旧 generatedAt，避免无意义 diff。
+export { writeFileAtomic, writeFileAtomicStable };
 
 // 缓存是否可复用：文件存在还不够，内容必须能解析成 JSON。
 // 截断/损坏的缓存按「缺失」处理，让调用方重新抓取并覆盖。

@@ -26,6 +26,10 @@ const REFRESH = process.argv.includes('--refresh');
 const REFRESH_PAGES = process.argv.includes('--refresh-pages');
 const NO_RELATIONS = process.argv.includes('--no-relations');
 const META_SCHEMA = 'tag-partitions-v3';
+// 系列关联成功率底线：大量关联失败会让系列子卷整批丢失，必须 FAIL 而不是静默发布。
+const REL_MIN_SUCCESS = 0.9;
+// 相对上一轮的允许跌幅（百分点）：避免「本轮刚好踩绝对底线」却被悄悄接受。
+const REL_MAX_DROP = 0.05;
 
 // 抓取顺序很重要：先轻小说，再小说，后者的重复条目会被跳过
 const TAGS = [
@@ -296,20 +300,26 @@ async function collectTag(tag, cachedPartitions, state) {
 
   while (queue.length) {
     const partition = queue.shift();
-    let total = partition.total == null ? null : Number(partition.total);
-    let firstPage = null;
-    if (total == null) {
-      const first = await requestPage(partition, 0, tag.name);
-      // HTTP 200 不代表 body 合法：代理/网关可能回 {}。以前 Number(undefined)||0 会把它
-      // 记成「该分区 0 条」，续跑再也不请求，数据永久缺失且无告警。
-      if (!first || !Number.isFinite(Number(first.total)) || Number(first.total) < 0 ||
-          !Array.isArray(first.data)) {
-        throw new Error(`[${tag.name}] 分区 ${partition.label} 返回结构异常：` +
-          JSON.stringify({ total: first && first.total, data: Array.isArray(first && first.data) }));
-      }
-      total = Number(first.total);
-      firstPage = first.data.map(slim).filter(Boolean);
-      console.log(`[${tag.name}] 分区 ${partition.label}：${total} 条`);
+    const cachedTotal = partition.total == null ? null : Number(partition.total);
+    // 增量模式也必须请求首页：缓存里的 total 只代表上次抓取的数量，分区内新增/下架
+    // 只有重新请求 offset 0 才能发现。此前缓存命中时整段跳过，meta.generatedAt 还在
+    // 前进，数据却永久停留在旧快照。
+    const first = await requestPage(partition, 0, tag.name);
+    // HTTP 200 不代表 body 合法：代理/网关可能回 {}。以前 Number(undefined)||0 会把它
+    // 记成「该分区 0 条」，续跑再也不请求，数据永久缺失且无告警。
+    if (!first || !Number.isFinite(Number(first.total)) || Number(first.total) < 0 ||
+        !Array.isArray(first.data)) {
+      throw new Error(`[${tag.name}] 分区 ${partition.label} 返回结构异常：` +
+        JSON.stringify({ total: first && first.total, data: Array.isArray(first && first.data) }));
+    }
+    const total = Number(first.total);
+    const firstPage = first.data.map(slim).filter(Boolean);
+    console.log(`[${tag.name}] 分区 ${partition.label}：${total} 条`);
+    // 总数变化时清掉该分区全部页缓存：否则旧的后几页会被 index>0 直接读回，
+    // 新增条目（落在后几页）永远不可见、下架条目则残留。
+    if (cachedTotal != null && cachedTotal !== total) {
+      console.log(`[${tag.name}] 分区 ${partition.label} 总数 ${cachedTotal} → ${total}，清理该分区页缓存重抓`);
+      await clearPartitionPages(tag.key, partition);
     }
 
     if (total > 1000) {
@@ -461,6 +471,24 @@ async function main() {
         console.log(`关联 ${index + 1}/${series.length}（新抓 ${fetched} / 缓存 ${cached} / 失败 ${failed}）`);
       }
     }
+
+    // 关联失败此前只 warn 后继续：大批发失败时产物看起来完整，实际系列子卷全丢。
+    // 绝对底线 + 相对上轮跌幅双门禁，任一击穿就 FAIL，不让残缺数据继续发布。
+    if (series.length) {
+      const rate = (series.length - failed) / series.length;
+      const prevTotal = cachedMeta && Number(cachedMeta.relationTotal);
+      const prevFailures = cachedMeta && Number(cachedMeta.relationFailures);
+      const floor = Number.isFinite(prevTotal) && prevTotal > 0 && Number.isFinite(prevFailures)
+        ? Math.max(REL_MIN_SUCCESS, 1 - prevFailures / prevTotal - REL_MAX_DROP)
+        : REL_MIN_SUCCESS;
+      if (rate < floor) {
+        throw new Error(`系列关联成功率 ${(rate * 100).toFixed(1)}% 低于底线 ${(floor * 100).toFixed(1)}%（失败 ${failed}/${series.length}），拒绝发布`);
+      }
+      console.log(`关联成功率：${(rate * 100).toFixed(1)}%（失败 ${failed}/${series.length}）`);
+    }
+    // 落盘到 build/meta.json，供 check-data 离线复核（前端产物不含这些字段）。
+    metaInfo.relationFailures = failed;
+    metaInfo.relationTotal = series.length;
   }
 
   // 与轻小说系列有关联的条目改按轻小说处理：统一在 clean-series 的 buildData 里做（adjustGeneralFlags），

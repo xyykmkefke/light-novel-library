@@ -94,11 +94,12 @@ const label = {
   meta: '元信息异常',
   index: '搜索索引与核心不同源',
   size: '运行时包体积超预算',
+  coverage: '覆盖率门禁',
 };
 const issues = {
   duplicate: [], date: [], score: [], volumes: [], title: [], id: [],
   genre: [], leak: [], flags: [], kind: [], children: [], extra: [], img: [], source: [], volume: [], meta: [],
-  version: [], split: [], rn: [], splitcore: [], index: [], size: [],
+  version: [], split: [], rn: [], splitcore: [], index: [], size: [], coverage: [],
 };
 const seen = new Map();
 const byIdAll = new Map(data.map((x) => [String(x.i), x]));
@@ -218,6 +219,25 @@ for (const [file, key] of [
     }
   } catch (err) {
     issues.extra.push(`${file} 读取失败：${err.message}`);
+  }
+}
+
+// 系列关联抓取的失败计数由 fetch-books 写入 build/meta.json。fetch-books 自身已有
+// 成功率门禁，这里做离线复核：即使有人绕过抓取脚本直接改产物，也能看出关联大面积失败。
+const buildMetaRaw = await readFile(path.join(ROOT, 'data', 'build', 'meta.json'), 'utf8').catch(() => '');
+if (buildMetaRaw) {
+  try {
+    const bm = JSON.parse(buildMetaRaw);
+    const relTotal = Number(bm.relationTotal);
+    const relFailures = Number(bm.relationFailures);
+    if (Number.isFinite(relTotal) && relTotal > 0 && Number.isFinite(relFailures) && relFailures >= 0) {
+      const relRate = (relTotal - relFailures) / relTotal;
+      if (relRate < 0.9) {
+        issues.coverage.push(`系列关联成功率 ${(relRate * 100).toFixed(1)}% 低于底线 90%（失败 ${relFailures}/${relTotal}）`);
+      }
+    }
+  } catch {
+    // build/meta.json 不是本脚本职责，坏 JSON 由 fetch-books 负责重建。
   }
 }
 
@@ -509,6 +529,31 @@ const missing = {
   vSeries: merged.filter((x) => x.sv && !Number(x.v)).length,
   vSingles: merged.filter((x) => !x.sv && !Number(x.v)).length,
 };
+// 覆盖率门禁：只防骤降，阈值略低于当前值，确保当前数据能通过。
+// 缺失率用 merged（核心 + 详情拆包）统计，与下面的「字段缺失」打印同源。
+const COVERAGE_FLOORS = {
+  genre: 0.70,        // 题材覆盖率，当前约 79.6%
+  auMissing: 0.05,    // 作者缺失率，当前约 1.2%
+  ilMissing: 0.30,    // 插图缺失率，当前约 21.5%
+  lineMissing: 0.35,  // 书系缺失率，当前约 27.2%
+  imgMissing: 0.02,   // 封面缺失率，当前约 0.03%
+  dateMissing: 0.065, // 日期缺失率，当前约 4.5%，留 2 个百分点余量
+};
+const genreRate = data.length ? withGenre / data.length : 0;
+if (genreRate < COVERAGE_FLOORS.genre) {
+  issues.coverage.push(`题材覆盖率 ${(genreRate * 100).toFixed(1)}% 低于底线 ${(COVERAGE_FLOORS.genre * 100).toFixed(0)}%`);
+}
+const mergedTotal = merged.length || 1;
+for (const [key, field, max] of [
+  ['au', '作者', COVERAGE_FLOORS.auMissing],
+  ['il', '插图', COVERAGE_FLOORS.ilMissing],
+  ['line', '书系', COVERAGE_FLOORS.lineMissing],
+  ['img', '封面', COVERAGE_FLOORS.imgMissing],
+  ['d', '日期', COVERAGE_FLOORS.dateMissing],
+]) {
+  const rate = missing[key] / mergedTotal;
+  if (rate > max) issues.coverage.push(`${field}缺失率 ${(rate * 100).toFixed(1)}% 高于上限 ${(max * 100).toFixed(1)}%`);
+}
 const kinds = { manga: 0, artbook: 0, guide: 0 };
 data.forEach((x) => { if (x.kind) kinds[x.kind] += 1; });
 

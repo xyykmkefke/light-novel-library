@@ -54,10 +54,12 @@ jobs:
           commit_message: "chore(data): 定时增量刷新"
 
       - name: 失败时告警
-        if: failure()
+        # timeout-minutes 取消时结论是 cancelled，failure() 不成立会静默漏告警（2026-12-21 bangumi 实证）
+        if: ${{ failure() || cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONCLUSION: ${{ github.run_conclusion || job.status }}
         run: |
-          body="定时数据刷新失败（$(date -u +%Y-%m-%dT%H:%M:%SZ)），线上保留旧数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          body="定时数据刷新失败（结论 ${CONCLUSION:-unknown}，$(date -u +%Y-%m-%dT%H:%M:%SZ)），线上保留旧数据。日志：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           num=$(gh issue list --state open --search "数据刷新失败 in:title" --json number --jq '.[0].number // empty')
           if [ -n "$num" ]; then gh issue comment "$num" --body "$body"; else gh issue create --title "数据刷新失败" --body "$body"; fi

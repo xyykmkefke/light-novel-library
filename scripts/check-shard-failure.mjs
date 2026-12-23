@@ -28,6 +28,17 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 
 const fault = { extraFail: 0, chFail: 0, volumesFail: 0, rnFail: 0, idxFail: 0, idxDelay: 0 };
 
+// e2e 样本与阈值集中在这里，允许用环境变量覆盖（换数据集/机器慢时不必改代码）；
+// 默认值保持原样，不改变既有测试行为。
+const SAMPLE = {
+  minRows: Number(process.env.LN_E2E_MIN_ROWS) || 2026,
+  faultId: Number(process.env.LN_E2E_FAULT_ID) || 999,
+  volumesSeriesId: process.env.LN_E2E_VOLUMES_ID || '51735',
+  minAuthors: Number(process.env.LN_E2E_MIN_AUTHORS) || 3000,
+  pollMax: Number(process.env.LN_E2E_POLL_MAX) || 100,
+  idxDelayMs: Number(process.env.LN_E2E_IDX_DELAY_MS) || 3000,
+};
+
 function startServer() {
   const server = http.createServer(async (req, res) => {
     try {
@@ -172,8 +183,8 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       .catch(() => c.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: DL_DIR }))
       .catch(() => {});
 
-    for (let i = 0; i < 100; i += 1) {
-      if (await c.evaluate('(window.LN_DATA||[]).length >= 2026').catch(() => false)) break;
+    for (let i = 0; i < SAMPLE.pollMax; i += 1) {
+      if (await c.evaluate(`(window.LN_DATA||[]).length >= ${SAMPLE.minRows}`).catch(() => false)) break;
       await sleep(200);
     }
     // 确认 SW 未接管，否则测试无效
@@ -181,7 +192,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
     check('测试环境未启用 Service Worker（否则缓存会绕过故障）', swState === false, `controller=${swState}`);
 
     // ---- extra 失败 ----
-    fault.extraFail = 999;
+    fault.extraFail = SAMPLE.faultId;
     const idWithAu = await c.evaluate(`(() => {
       const x = (window.LN_DATA || []).find(v => !v.gn && !v.c && !v.ver && v.i);
       return x ? String(x.i) : '';
@@ -256,7 +267,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       (extraRetryOk ? '' : '重试后仍未见 __LN_EXTRA_READY · ') + JSON.stringify(extraOk.text.slice(0, 44)));
 
     // ---- ch 失败 ----
-    fault.chFail = 999;
+    fault.chFail = SAMPLE.faultId;
     const seriesId = await c.evaluate(`(() => {
       const s = (window.LN_DATA || []).find(x => x.sv && !Array.isArray(x.ch) && x.i);
       return s ? String(s.i) : '';
@@ -301,10 +312,10 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
 
     // ---- volumes 失败：卷包（卷名 / 封面 / 日期）没到位，不能渲染成「卷 51736」裸 ID ----
     // 选一个子卷只存在于 volumes 包的系列（豹头王传说 151 卷，子卷全不在 lite/rest 里）
-    fault.volumesFail = 999;
+    fault.volumesFail = SAMPLE.faultId;
     await c.evaluate(`location.hash = ''`);
     await sleep(200);
-    await c.evaluate(`location.hash = 'd=51735'`);
+    await c.evaluate("location.hash = 'd=" + SAMPLE.volumesSeriesId + "'");
     await sleep(400);
     // 先展开卷清单触发请求，再等失败标志。
     //
@@ -364,7 +375,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
     if (!restReady) {
       check('全库已就绪（rn 用例的前置条件）', false, 'rest 未就绪，rn 失败态断言的结果不可信');
     }
-    fault.rnFail = 999;
+    fault.rnFail = SAMPLE.faultId;
     await c.evaluate(`location.hash = ''`);
     await sleep(300);
     await c.evaluate(`(() => {
@@ -416,7 +427,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
 
     // 先测「加载中」：索引包慢 3 秒，此时搜作者名必须说加载中，不能说没有
     await c.evaluate(`(() => { window.__lnResetIdxForTest('au'); return true; })()`);
-    fault.idxDelay = 3000;
+    fault.idxDelay = SAMPLE.idxDelayMs;
     await setSearch('zzzz不存在的作者zzzz');
     const idxPending = await c.evaluate(`(() => {
       const e = document.getElementById('empty');
@@ -441,7 +452,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
 
     // 再测失败：复位后注入 503
     await c.evaluate(`(() => { window.__lnResetIdxForTest('au'); return true; })()`);
-    fault.idxFail = 999;
+    fault.idxFail = SAMPLE.faultId;
     await setSearch('zzzz不存在的作者zzzz');
     const idxFail = await c.evaluate(`(() => {
       const e = document.getElementById('empty');
@@ -469,7 +480,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       return { ready: s.au.ready, withAu };
     })()`);
     check('索引重试后作者包就绪并挂上字段',
-      idxRetryOk === true && idxOk.ready === true && idxOk.withAu > 3000,
+      idxRetryOk === true && idxOk.ready === true && idxOk.withAu > SAMPLE.minAuthors,
       (idxRetryOk ? '' : '重试后仍未见 au.ready · ') + JSON.stringify(idxOk));
 
     // 作者名恢复可搜：用真实作者名验证「重试后真的能搜到」
