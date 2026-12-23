@@ -3277,3 +3277,8 @@ audit-rules 四视口（1280 / 1024 / 390 / 320）× 9 个状态（`shelf` / `se
 - **体积**：`index.html` 503,788 B / 预算 527,194 B（余 23,406），无需重校。
 - **SW 缓存**：`yuc-ln-shell-v100` → `yuc-ln-shell-v101`；CSP 哈希已重算（3 条）。
 - 门禁：`check-data` 0 问题、`check-docs` 通过、`test-merge` 41/41、`check-deploy` 通过、`check-csp` OK、`audit -- --check` 通过、`check-shard-failure` 29/29、`audit-search-coverage` 通过、`verify` **308/308**。
+
+## 收尾轮 waiver 登记（2026-12-24）
+
+- **A01 首屏最长任务 p50 55ms**（mobile-20261223，650/844 同值，压线略超）：首屏渲染架构未改，登记为已知性能项（P1 边缘）。
+- **APCA 偏弱 513 处**（blindspot-20261223，暗色 + 真实数据，P2 信号级、非阻断）：按探针口径为信号不阻断，登记为已知项，后续主题迭代时统一处理。
