@@ -33,7 +33,8 @@ const fault = { extraFail: 0, chFail: 0, volumesFail: 0, rnFail: 0, idxFail: 0, 
 const SAMPLE = {
   minRows: Number(process.env.LN_E2E_MIN_ROWS) || 2026,
   faultId: Number(process.env.LN_E2E_FAULT_ID) || 999,
-  volumesSeriesId: process.env.LN_E2E_VOLUMES_ID || '51735',
+  // 默认留空＝运行时自动挑选（写死的旧系列 ID 会随数据集清洗失效，如旧默认 51735 已不在库中）
+  volumesSeriesId: process.env.LN_E2E_VOLUMES_ID || '',
   minAuthors: Number(process.env.LN_E2E_MIN_AUTHORS) || 3000,
   pollMax: Number(process.env.LN_E2E_POLL_MAX) || 100,
   idxDelayMs: Number(process.env.LN_E2E_IDX_DELAY_MS) || 3000,
@@ -311,12 +312,32 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       (chRetryOk ? '' : '重试后仍未见 __LN_CH_READY · ') + JSON.stringify(chOk.text.slice(0, 44)));
 
     // ---- volumes 失败：卷包（卷名 / 封面 / 日期）没到位，不能渲染成「卷 51736」裸 ID ----
-    // 选一个子卷只存在于 volumes 包的系列（豹头王传说 151 卷，子卷全不在 lite/rest 里）
+    // 选一个子卷只存在于 volumes 包的系列（子卷全不在 lite/rest 里）。
+    // 不指定 LN_E2E_VOLUMES_ID 时从运行时数据里挑：系列本体必须在当前已加载的
+    // LN_DATA 中（lite 内最佳，深链可立即 openDetail），且 LN_CH 里至少有一批
+    // 不在当前 LN_DATA 的子卷 id（即子卷条目要靠 volumes 包补齐）。
+    const volSeries = await c.evaluate(`(() => {
+      const chMap = window.LN_CH || {};
+      const present = new Set((window.LN_DATA || []).map((x) => String(x.i)));
+      const pick = (wantId) => (window.LN_DATA || []).find((x) => {
+        const ids = chMap[String(x.i)];
+        if (!Array.isArray(ids) || !ids.length) return false;
+        if (wantId) return String(x.i) === String(wantId);
+        return ids.every((cid) => !present.has(String(cid)));
+      }) || null;
+      const item = ${SAMPLE.volumesSeriesId ? 'pick(' + JSON.stringify(SAMPLE.volumesSeriesId) + ') || ' : ''}pick('');
+      if (!item) return null;
+      return { id: String(item.i), firstCid: String(chMap[String(item.i)][0]) };
+    })()`);
+    check('volumes 用例样本系列存在且子卷需卷包补齐（前置条件）', !!volSeries,
+      volSeries ? `系列 ${volSeries.id} 首卷子卷 ${volSeries.firstCid}` : '未找到满足条件的系列');
     fault.volumesFail = SAMPLE.faultId;
     await c.evaluate(`location.hash = ''`);
     await sleep(200);
-    await c.evaluate("location.hash = 'd=" + SAMPLE.volumesSeriesId + "'");
-    await sleep(400);
+    await c.evaluate("location.hash = 'd=" + (volSeries ? volSeries.id : SAMPLE.volumesSeriesId || '0') + "'");
+    const volModalOpen = await waitFor(c, '!document.getElementById("modal").hidden',
+      { label: 'volumes 样本详情弹窗打开' });
+    await sleep(200);
     // 先展开卷清单触发请求，再等失败标志。
     //
     // 顺序不能反：`window.__lnVolumesFailed` 只在 `script.onerror` 里置位，
@@ -339,6 +360,7 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       const b = document.getElementById('detailVolumes');
       const t = (b ? b.textContent : '').replace(/\\s+/g, ' ').trim();
       return { text: t, retry: !!document.querySelector('[data-retry-volumes]'),
+               pendingRows: b ? b.querySelectorAll('.vol-pending').length : -1,
                failedFlag: window.__lnVolumesFailed === true };
     })()`);
     // 先报前置条件：失败标志没置位时，下面三条断言的结果没有意义。
@@ -349,7 +371,9 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
       /卷信息加载失败/.test(volFail.text), JSON.stringify(volFail.text.slice(0, 50)));
     check('volumes 失败时提供重试入口', volFail.retry === true);
     check('volumes 失败时不渲染裸 ID 当书名',
-      !/卷 51736/.test(volFail.text), JSON.stringify(volFail.text.slice(0, 50)));
+      volModalOpen === true && !(volSeries && volFail.text.includes('卷 ' + volSeries.firstCid)) &&
+        volFail.pendingRows === 0 && !/卷\s*\d{4,}/.test(volFail.text),
+      JSON.stringify(volFail.text.slice(0, 50)));
 
     // ---- volumes 重试成功 ----
     fault.volumesFail = 0;
@@ -365,7 +389,8 @@ await acquireBrowserLock({ label: 'ln-check-shard-failure' });
                firstRow: String(first || '').replace(/\\s+/g, ' ').trim().slice(0, 40) };
     })()`);
     check('volumes 重试后卷名恢复且失败提示消失',
-      volRetryOk === true && volOk.hasFail === false && !/卷 5173\d/.test(volOk.firstRow),
+      volRetryOk === true && volOk.hasFail === false && volOk.firstRow.length > 0 &&
+        !(volSeries && volOk.firstRow.includes('卷 ' + volSeries.firstCid)),
       (volRetryOk ? '' : '重试后仍未见 __LN_VOLUMES_READY · ') + JSON.stringify(volOk.firstRow));
 
     // ---- rn 失败：开关显示「已开启」却一本书都没多，必须说明 ----
