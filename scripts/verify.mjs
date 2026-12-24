@@ -428,12 +428,20 @@ await acquireBrowserLock({ label: 'ln-verify' });
     check('首屏脚本解析在 4 秒内', perf.dcl > 0 && perf.dcl < 4000, `DCL ${perf.dcl}ms / FCP ${perf.paint}ms`);
 
     // 详情字段拆包：首屏不应下载，按需加载后才合并进数据
-    const lazyExtra = await cdp.evaluate(`(() => ({
-      ready: window.__LN_EXTRA_READY === true,
-      script: !!document.querySelector('script[src*="light-novels-extra"]'),
-      auScript: !!document.querySelector('script[src*="light-novels-au"]'),
-      coreHasAuthor: (window.LN_DATA || []).some((x) => x.au),
-    }))()`);
+    // CI 慢机：au 索引包在首屏 render 之后的「第一个空闲任务」里合并，若断言紧跟着 evaluate 会抢在空闲任务前
+    // （实测 CI 失败：auScript=true 但 coreHasAuthor=false）。这里轮询等待空闲任务完成（最多 8s），
+    // 断言口径不变：extra 未加载、au 已到位并合并。
+    let lazyExtra = null;
+    for (let i = 0; i < 40; i += 1) {
+      lazyExtra = await cdp.evaluate(`(() => ({
+        ready: window.__LN_EXTRA_READY === true,
+        script: !!document.querySelector('script[src*="light-novels-extra"]'),
+        auScript: !!document.querySelector('script[src*="light-novels-au"]'),
+        coreHasAuthor: (window.LN_DATA || []).some((x) => x.au),
+      }))()`);
+      if (lazyExtra.coreHasAuthor || lazyExtra.ready || lazyExtra.script) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
     // 2026-12-20：口径更新 —— 详情包（extra）仍不进首屏；但作者改由 205KB 的 au 索引包在
     // 「首屏 render 之后的第一个空闲任务」里补齐（卡片作者行始终渲染占位，只填字不重排）。
     // au 仍然不进 SW 预缓存（进 SHELL 会让首次安装多下 152KB），所以「首屏不下载索引包」这条
