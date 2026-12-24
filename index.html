@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>轻小说库 · 我的阅读</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-8JcoC9oWvcoajz/IAkxH6hDDYcyE3FV62CgL9FanYII=' 'sha256-gtNx/ZsqOKfqy7nsdM7LvHRtorpHKCGx+TOmCMDi/VU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-sizA/HzB/bV0lH1kJ1w/JEx2mYBA6ftvl6x0Liq0nYs=' 'sha256-BbImBjGXNnZ2S9dCWy0uT0WauRgA+i/X+FvhHEq1l8s=' 'sha256-gtNx/ZsqOKfqy7nsdM7LvHRtorpHKCGx+TOmCMDi/VU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://gist.githubusercontent.com; font-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" as="script" href="data/light-novels-lite.js" fetchpriority="high">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -3920,6 +3920,17 @@ body:has(.modal:not([hidden]), .sheet:not([hidden]), .help:not([hidden])) { over
         if (k === field) return;
         if (normalize(String(item[k] || '')).indexOf(normalize(oldVal)) >= 0) oldLeftElsewhere = true;
       });
+      // matchesQuery 还会搜别名 al（数组）以及拉丁查询下的 py / pyFull / rpyFull（2026-12-24 CI 实测漏 1 条：
+      // 旧值 "Phantom" 仍可从别名/罗马字命中，判据却漏查这两类而误报）。一并纳入「旧值仍在别处」判据。
+      var alArr = Array.isArray(item.al) ? item.al : [];
+      for (var ai = 0; ai < alArr.length && !oldLeftElsewhere; ai++) {
+        if (normalize(String(alArr[ai] || '')).indexOf(normalize(oldVal)) >= 0) oldLeftElsewhere = true;
+      }
+      var oldNorm = normalize(oldVal);
+      if (!oldLeftElsewhere && /^[a-z0-9]+$/.test(oldNorm)) {
+        if (String(item.py || '').indexOf(oldNorm) >= 0 || String(item.pyFull || '').indexOf(oldNorm) >= 0 ||
+            String(item.rpyFull || '').indexOf(oldNorm) >= 0) oldLeftElsewhere = true;
+      }
 
       // 3) 复原：恢复原有的纠错记录（没有就删掉），再重新应用
       if (hadRec) metaMap[key] = prevRec;
