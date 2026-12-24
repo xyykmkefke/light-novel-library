@@ -102,3 +102,9 @@
 - **不破（逐像素实测，baseline HEAD vs 当前）**：卡高 1440 = 343.8 / 390 = 396.8 / 320 = 347.3（dH=0）；首卡 y 390/320 = 216.3（dY=0）、1440 = 305.3（dY=0）。三档视口徽标/计数/标签矩形重叠面积 = 0，320/390/1440 均无横向溢出（`scrollWidth==clientWidth`）。
 - **验收**：`check-csp --write` 重算（3 脚本 / 3 哈希，改后 `check-csp` OK）；`check-docs` / `check-deploy`（32 排除 / 120 运行时文件 / 10 数据包）通过；`npm run verify` **308/308**（未新增/改动 verify 断言，项数不变）。headless Edge（Playwright）浅/暗 × 1440/390/320 截图与矩形实测见下。
 - **截图**：`frontend-opt/evidence/userpov-20261222/badge-ln/`（`resultbar-{1440,390,320}-{light,dark}.png`、`fullpage-top-*`、`stale-resultbar-*` 超期态；`measure-results.json` 为矩形/对比原始数据）。
+
+## 代码封板声明（2026-12-24 · B 方案）
+
+- **代码改动冻结**：前端代码与逻辑不再改动；紧急修复须显式解封后修改并跑完整门禁。
+- **数据刷新保留**：定时数据刷新继续运行（不 Archive，仍属活跃维护面）；自动提交仅限数据文件与 README/HANDOVER 等统计文案。
+- **封板时点 CI**：五仓 CI 全绿（2026-12-24）。
