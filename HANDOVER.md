@@ -3187,7 +3187,7 @@ audit-rules 四视口（1280 / 1024 / 390 / 320）× 9 个状态（`shelf` / `se
 
 ### 验收记录
 
-- `check-csp`：3 个内联脚本，3 条 sha256（`check-csp --write` 重算）；`check-data` 0 问题；`check-docs` 通过（核心 6142 / 卷包 8905 / v1.28.6 / `yuc-ln-shell-v100`）；`check-deploy` 通过（31 项排除 / 120 个运行时文件 / 10 个运行时数据包）；`audit -- --check` 通过（不达标组合 0）；`verify` **302/302**。
+- `check-csp`：3 个内联脚本，3 条 sha256（`check-csp --write` 重算）；`check-data` 0 问题；`check-docs` 通过（核心 6142 / 卷包 8905 / v1.28.6 / `yuc-ln-shell-v100`）；`check-deploy` 通过（32 项排除 / 120 个运行时文件 / 10 个运行时数据包）；`audit -- --check` 通过（不达标组合 0）；`verify` **302/302**。
 - `static-audit --verify`：硬契约 storageKeys 13 / hashRoutes 8 / coreFns 126→128（只增不减：新增 `syncChromeTop` 与其内 `apply` 两个本地函数）/ missingHooks 0，反作弊正常（`!important` 未增、`display:none` 隐藏交互控件未增），IME 防护无风险。
 - `gatekeeper`（v4.1）：**GATEKEEPER: PASSED** —— 6 项硬阻断全 PASS（schema / 残余 P0=P1=0 / 契约零丢失 / 零横向溢出 / 零物理遮挡 / 触屏 ≥44 且无 JS 报错），4 项软警告也全 PASS（对齐轴 5 ≤10、留白 0.325 ≥0.32、内联链接 0、TBT 15ms ≤150）。输出在 `frontend-opt/evidence/light-novel-library-pilot/gatekeeper.txt`，报告是 `audit-report.json`（5 条 finding，其中 P1 三条各配 2 条豁免：H06 / A01）。
 - 本轮临时目录（`C:\Users\ASUS\tmp-ln`、`.loop/tmp/*profile*`）已清；`screenshots/` 由 `verify` 重拍。
